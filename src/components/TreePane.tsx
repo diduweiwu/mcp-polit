@@ -381,8 +381,15 @@ export function TreePane() {
           openCtx(e, null);
         }}
         onDragOver={(e) => {
-          // 空白区可作放置目标：移回根层（落在条目上的 drop 已 stopPropagation，不会到这里）
           if (!dragSrc) return;
+          // 落点在树条目内（目录=条目自身高亮承担反馈；server=非法目标）不亮根层高亮，
+          // 并主动熄灭：条目 dragover 被 stopPropagation 时容器收不到后续事件，
+          // 若不在此处清理，「移回根层」的整树蓝色高亮会在悬停/放置到条目后残留
+          if ((e.target as HTMLElement).closest("[data-tree-item]")) {
+            setRootDragOver(false);
+            return;
+          }
+          // 空白区可作放置目标：移回根层（落在条目上的 drop 已 stopPropagation，不会到这里）
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           setRootDragOver(true);
@@ -395,6 +402,11 @@ export function TreePane() {
           e.preventDefault();
           setRootDragOver(false);
           if (dragSrc) void dropMove(dragSrc.id, null);
+        }}
+        onDragEnd={() => {
+          // 拖拽结束统一兜底清理：drop 在条目上会被条目 stopPropagation 拦截，
+          // 上面 onDrop 的清理不会执行——不兜底的话整树高亮拖完仍残留
+          setRootDragOver(false);
         }}
       >
         {activeProjectId == null ? (
@@ -1340,8 +1352,9 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
           // 仅目录可作放置目标；拖到自己或自己的后代上不响应（不高亮、不拦截，事件继续冒泡给外层目录）
           if (!isFolder || !dragSrc) return;
           if (dragSrc.id === node.id || dragSrc.descendantIds.has(node.id)) return;
+          // preventDefault 使本目录成为放置目标；不 stopPropagation——事件需冒泡到树主体，
+          // 由其按落点熄灭「移回根层」的整树高亮（drop 仍保留拦截防误判成放根层）
           e.preventDefault();
-          e.stopPropagation();
           e.dataTransfer.dropEffect = "move";
           setDragOver(true);
         }}
