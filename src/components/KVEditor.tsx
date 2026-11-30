@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
-import { GrowTextarea } from "./ui";
+import { GrowTextarea, isImeComposing } from "./ui";
 import { copyText } from "../lib/clipboard";
 
 /** 键值对编辑器属性 */
@@ -273,7 +273,7 @@ export function KVEditor({
             },
             onBlur: () => setSuggest(null),
             onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-              if (!suggestVisible) return;
+              if (!suggestVisible || isImeComposing(e)) return; // 输入法组合态不响应提示补全
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setSuggestIdx((n) => Math.min(n + 1, suggestCandidates.length - 1));

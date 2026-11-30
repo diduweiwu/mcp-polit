@@ -20,7 +20,7 @@ import { activeEnvName, useAppStore } from "../store";
 import { THEME_MODE_OPTIONS, type ThemeMode } from "../theme";
 import { openRepoPage, REPO_URL, syncDirStatus } from "../api";
 import type { SyncDirResolve } from "../types";
-import { Dropdown, MenuItem, Modal } from "./ui";
+import { Dropdown, isImeComposing, MenuItem, Modal } from "./ui";
 import { GithubIcon } from "./icons";
 import { SettingsModal } from "./SettingsModal";
 import { ProjectManageModal } from "./ProjectManageModal";
@@ -432,7 +432,7 @@ export function TopBar() {
           placeholder="例如：后端服务 / 数据工具集"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void submitNew()}
+          onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && void submitNew()}
         />
         <div className="mt-3">
           <label className="label">同步目录（可选，开启 Git 同步）</label>

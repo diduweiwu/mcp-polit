@@ -12,7 +12,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
 import { syncDirStatus } from "../api";
 import type { Project, SyncDirResolve } from "../types";
-import { ConfirmDialog, Modal } from "./ui";
+import { ConfirmDialog, isImeComposing, Modal } from "./ui";
 import { SyncDirField } from "./SyncDirField";
 import { SyncDirConflictDialog } from "./SyncDirConflictDialog";
 
@@ -169,7 +169,7 @@ export function ProjectManageModal({ open, onClose }: ProjectManageModalProps) {
                       autoFocus
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && void submitEdit()}
+                      onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && void submitEdit()}
                     />
                     <div className="mt-2">
                       <label className="label">同步目录（可选，开启 Git 同步）</label>

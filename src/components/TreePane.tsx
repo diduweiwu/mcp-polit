@@ -44,7 +44,7 @@ import { useAppStore } from "../store";
 import { buildTree, collectIds, siblingNameConflict, type TreeEntry } from "../lib/tree";
 import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
-import { ConfirmDialog, Dropdown, EmptyState, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
+import { ConfirmDialog, Dropdown, EmptyState, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
 import { ServerFormModal } from "./ServerFormModal";
 
 /**
@@ -211,6 +211,8 @@ export function TreePane() {
   const [closing, setClosing] = useState(false);
   /** 拖拽悬停在树空白区（此时放置目标 = 根层） */
   const [rootDragOver, setRootDragOver] = useState(false);
+  /** 树内 HTML5 拖拽进行中：WKWebView 拖拽手势会扩展原生文本选区（整树泛蓝），期间禁选 */
+  const [dragging, setDragging] = useState(false);
 
   /** 收起资源树：先播 160ms 淡出，再触发折叠 */
   const collapseWithAnim = () => {
@@ -317,11 +319,13 @@ export function TreePane() {
     <div
       className={`flex h-full flex-col overflow-hidden ${
         closing ? "anim-fade-out" : "anim-pane-in"
-      }`}
+      } ${dragging ? "select-none" : ""}`}
       onContextMenu={(e) => {
         // 空白区域右键：根层新建（未选项目时禁用）
         if (!noProject && e.target === e.currentTarget) openCtx(e, null);
       }}
+      onDragStart={() => setDragging(true)}
+      onDragEnd={() => setDragging(false)}
     >
       {/* 栏头 */}
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-line px-3">
@@ -543,7 +547,7 @@ export function TreePane() {
           placeholder="例如：数据工具 / 内网服务"
           value={folderName}
           onChange={(e) => setFolderName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void submitFolder()}
+          onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && void submitFolder()}
         />
         {folderConflict && (
           <p className="mt-1.5 text-[11.5px] text-err">同目录下已存在同名目录，请换一个名称</p>
@@ -623,7 +627,7 @@ export function TreePane() {
           autoFocus
           value={renameName}
           onChange={(e) => setRenameName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void submitRename()}
+          onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && void submitRename()}
         />
         {renameConflict && (
           <p className="mt-1.5 text-[11.5px] text-err">同目录下已存在同名{renameTarget?.node_type === "server" ? " Server" : "目录"}，请换一个名称</p>
@@ -1175,7 +1179,7 @@ function SyncBar() {
           placeholder="留空使用默认：MCPilot 配置同步"
           value={commitMsg}
           onChange={(e) => setCommitMsg(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && confirmPush()}
+          onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && confirmPush()}
         />
       </Modal>
 
@@ -1317,9 +1321,11 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
         data-tree-item
         draggable
         onDragStart={(e) => {
-          // 自身或子树内有连接握手中的 server：禁止拖动（结构变更与进行中的握手竞态）
+          // 自身或子树内有连接握手中的 server：禁止拖动（结构变更与进行中的握手竞态）；
+          // 同时阻断冒泡：拖拽未开始便不会有 dragend，冒泡会让窗格禁选状态无法复位
           if (entryHasConnecting(entry, connStates)) {
             e.preventDefault();
+            e.stopPropagation();
             return;
           }
           e.dataTransfer.setData("text/mcpilot-node", String(node.id));

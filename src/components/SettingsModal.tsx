@@ -23,7 +23,7 @@ import { useAppStore, MAX_CALL_TIMEOUT_SECS } from "../store";
 import { CHANGELOG_RAW, getVersionNotes } from "../lib/changelog";
 import { type ThemeMode } from "../theme";
 import { openRepoPage, REPO_URL } from "../api";
-import { Modal, Tooltip } from "./ui";
+import { isImeComposing, Modal, Tooltip } from "./ui";
 import { GithubIcon } from "./icons";
 
 /** 明暗三态选项 */
@@ -154,7 +154,7 @@ function CallSection() {
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />
       <p className="mt-1.5 text-[11.5px] leading-relaxed text-inksoft/70">
         工具调用等待结果的超时下限，范围 1 ~ {MAX_CALL_TIMEOUT_SECS} 秒，默认 60 秒。
@@ -368,12 +368,13 @@ function UpdaterSection({
           </p>
         )}
 
-        {/* 更新日志显示框：检查到新版本时展示（内容 = latest.json 的 notes，
-            CI 发版时从仓库根 CHANGELOG.md 最新段落提取）；无日志内容则不出框 */}
-        {state === "available" && update?.body?.trim() && (
+        {/* 更新日志显示框：检查到新版本后持续展示，下载/安装过程中不隐藏（内容 =
+            latest.json 的 notes，CI 发版时从仓库根 CHANGELOG.md 最新段落提取）；
+            无日志内容则不出框 */}
+        {["available", "downloading", "installed"].includes(state) && update?.body?.trim() && (
           <div className="mt-2.5 rounded-md border border-line bg-panel2 px-3 py-2">
             <p className="mb-1 text-[11px] text-inksoft">更新日志 · v{newVersion}</p>
-            <div className="max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink/90">
+            <div className="max-h-[150px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-[12px] leading-relaxed text-ink/90">
               {update.body.trim()}
             </div>
           </div>
@@ -413,7 +414,7 @@ function ChangelogModal({ onClose }: { onClose: () => void }) {
       }
     >
       {notes ? (
-        <div className="max-h-[300px] overflow-y-auto whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-ink">
+        <div className="max-h-[300px] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-ink">
           {notes.body}
         </div>
       ) : (

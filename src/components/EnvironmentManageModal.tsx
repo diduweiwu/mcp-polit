@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { Check, Pencil, Plus, X } from "lucide-react";
 import { activeEnvName, useAppStore } from "../store";
-import { ConfirmDialog, Modal } from "./ui";
+import { ConfirmDialog, isImeComposing, Modal } from "./ui";
 import { KVEditor } from "./KVEditor";
 
 /** 环境草稿（编辑期形态；id / 排序由后端整批保存时生成，环境名即身份） */
@@ -198,6 +198,7 @@ export function EnvironmentManageModal({ open, onClose }: Props) {
                           value={renameValue}
                           onChange={(ev) => setRenameValue(ev.target.value)}
                           onKeyDown={(ev) => {
+                            if (isImeComposing(ev)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
                             if (ev.key === "Enter") commitRename();
                             if (ev.key === "Escape") setRenamingIdx(null);
                           }}
@@ -282,6 +283,7 @@ export function EnvironmentManageModal({ open, onClose }: Props) {
                     value={newName}
                     onChange={(ev) => setNewName(ev.target.value)}
                     onKeyDown={(ev) => {
+                      if (isImeComposing(ev)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
                       if (ev.key === "Enter") createEnv();
                       if (ev.key === "Escape") {
                         setCreating(false);

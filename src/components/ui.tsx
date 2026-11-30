@@ -16,6 +16,30 @@ import { createPortal } from "react-dom";
 import { ChevronDown, Search, X } from "lucide-react";
 import type { ConnStatus } from "../types";
 
+/**
+ * 判断键盘事件是否处于输入法组合态（IME composing）。
+ *
+ * 用途：中文/日文等输入法在候选词确认阶段按 Enter/Esc，浏览器仍会派发
+ * keydown（e.key 为 "Enter"/"Escape"），若不过滤会把「确认候选词」的回车
+ * 误当成「提交表单」，导致输入法还没上屏英文就直接保存（macOS 上必现）。
+ *
+ * @param e React 键盘事件
+ * @returns true = 该按键属于输入法组合过程，业务逻辑应忽略
+ * @throws 无
+ *
+ * @example
+ * ```tsx
+ * <input onKeyDown={(e) => {
+ *   if (isImeComposing(e)) return; // 输入法候选确认的回车不触发提交
+ *   if (e.key === "Enter") submit();
+ * }} />
+ * ```
+ */
+export function isImeComposing(e: React.KeyboardEvent): boolean {
+  // keyCode 229 兜底：部分旧 WebKit 在组合态 keydown 上 isComposing 不可靠
+  return e.nativeEvent.isComposing || e.keyCode === 229;
+}
+
 /** 点击元素外部时触发回调（用于下拉/弹窗关闭） */
 export function useClickOutside<T extends HTMLElement>(onOutside: () => void) {
   const ref = useRef<T | null>(null);
@@ -578,7 +602,7 @@ export function SearchSelect({
               value={kw}
               onChange={(e) => setKw(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") close();
+                if (e.key === "Escape" && !isImeComposing(e)) close(); // 输入法组合态的 Esc = 取消候选词，不关下拉
               }}
             />
           </div>
@@ -611,18 +635,22 @@ export function SearchSelect({
 /** 自动增高文本框的高度上限（px，约 12 行；超出后内部滚动） */
 const GROW_TEXTAREA_MAX = 240;
 
+/** 自动增高文本框的默认起步行数（空内容 / 短内容时的最小高度） */
+const GROW_TEXTAREA_DEFAULT_MIN_ROWS = 3;
+
 /**
  * 可调高度的自动增高文本框：替代单行输入框展示长文本（长 URL / 命令 / 令牌等
  * 粘贴内容单行看不全的场景）。
  *
  * 行为：
- * - 配合 `.field` 类使用，外观与单行输入框一致，单行起步；
- * - 值变化（输入/粘贴/带入/清空）时高度自动跟随内容伸缩（上限约 12 行，
- *   超出转内部滚动）；
+ * - 配合 `.field` 类使用，外观与单行输入框一致，默认 3 行起步（`minRows` 可调）；
+ * - 值变化（输入/粘贴/带入/清空）时高度自动跟随内容伸缩（超过 3 行继续增高，
+ *   上限约 12 行，超出转内部滚动；清空回缩到 3 行）；
  * - 右下角拖拽手柄可手动调高（resize-y），拖出的高度保留到下次内容变化；
  * - 无空格长内容（如 JWT 令牌）按需强制折行，贴进去即可看全。
  *
- * @param props 与原生 textarea 一致；受控用法（传 value）才能在输入/粘贴时自动增高
+ * @param props 与原生 textarea 一致；受控用法（传 value）才能在输入/粘贴时自动增高；
+ *        `minRows` 自定义最小行数（默认 3），传 1 可回到单行起步
  * @returns 自适应高度的 textarea 元素
  *
  * 使用示例：
@@ -635,18 +663,28 @@ const GROW_TEXTAREA_MAX = 240;
  * />
  * ```
  */
-export function GrowTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function GrowTextarea({
+  minRows = GROW_TEXTAREA_DEFAULT_MIN_ROWS,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  // 挂载与值变化时重新测量：高度 = 内容实高 + 上下边框（border-box，scrollHeight 不含
-  // 边框，少 2px 会与 .field 单行输入框高度不齐）；上限 GROW_TEXTAREA_MAX，超出转内部滚动。
+  // 挂载与值变化时重新测量：高度 = max(内容实高, 最小行数高度) + 上下边框
+  // （border-box，scrollHeight 不含边框，少 2px 会与 .field 单行输入框高度不齐）；
+  // 上限 GROW_TEXTAREA_MAX，超出转内部滚动。
   // 手动拖拽设置的内联高度会被浏览器保留，直到下一次值变化重新按内容自适应。
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     const border = el.offsetHeight - el.clientHeight;
-    el.style.height = `${Math.min(el.scrollHeight + border, GROW_TEXTAREA_MAX)}px`;
-  }, [props.value]);
+    // 最小行数高度 = 行高 × minRows + 上下内边距（按计算样式实测，不硬编码像素）
+    const cs = getComputedStyle(el);
+    const line = parseFloat(cs.lineHeight);
+    const minH = Number.isFinite(line)
+      ? line * minRows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + border
+      : 0;
+    el.style.height = `${Math.max(Math.min(el.scrollHeight + border, GROW_TEXTAREA_MAX), minH)}px`;
+  }, [props.value, minRows]);
   return (
     <textarea
       {...props}

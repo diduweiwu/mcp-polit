@@ -10,7 +10,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { BookmarkPlus, Play, Table2, Braces, Loader2, SlidersHorizontal, PanelLeftClose } from "lucide-react";
 import { useAppStore } from "../store";
 import { buildDefaults, pruneArgs, SchemaForm, type FormValue } from "./SchemaForm";
-import { EmptyState, Modal, SearchSelect } from "./ui";
+import { EmptyState, isImeComposing, Modal, SearchSelect } from "./ui";
 
 /** 参数栏 */
 export function ParamPane() {
@@ -259,6 +259,7 @@ export function ParamPane() {
               value={caseName}
               onChange={(e) => setCaseName(e.target.value)}
               onKeyDown={(e) => {
+                if (isImeComposing(e)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
                 if (e.key === "Enter" && caseName.trim() && paramKey) {
                   void saveParamCase(paramKey, caseName.trim(), JSON.stringify(pruneArgs(value, tool.input_schema)));
                   setNamingCase(false);

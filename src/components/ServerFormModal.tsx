@@ -423,9 +423,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
 
           <div>
             <label className="label">备注（可选）</label>
-            <textarea
+            <GrowTextarea
               className="field"
-              rows={2}
               placeholder="用途说明、负责人等"
               value={cfg.note ?? ""}
               onChange={(e) => patch({ note: e.target.value })}
