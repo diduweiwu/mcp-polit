@@ -34,7 +34,7 @@ import { copyText } from "../lib/clipboard";
 import { isSensitiveKey, parseSensitiveKeys } from "../lib/sensitive";
 import { buildToolsCallCurl } from "../lib/curl";
 import type { CallResult, HistoryEntry, LogLevel } from "../types";
-import { Collapse, EmptyState, Tooltip } from "./ui";
+import { Collapse, ConfirmDialog, EmptyState, Tooltip } from "./ui";
 import { JsonNode } from "./JsonView";
 
 /** 结果栏 tab：调用结果 / 历史 / 收藏 */
@@ -48,6 +48,8 @@ export function ResultPane() {
   const [logOpen, setLogOpen] = useState(false);
   /** 放大抽屉当前展示的条目（存初始引用；渲染时按 id/seq 从最新 store 解析，收藏态实时） */
   const [drawerInit, setDrawerInit] = useState<HistoryEntry | null>(null);
+  /** 清空历史二次确认弹窗（防手滑一键清掉全部记录） */
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   /* 切到收藏 tab 时拉取/刷新收藏列表（幂等） */
   useEffect(() => {
@@ -112,7 +114,7 @@ export function ResultPane() {
             className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:opacity-40"
             title="清空历史（收藏的记录会保留）"
             disabled={history.length === 0}
-            onClick={useAppStore.getState().clearHistory}
+            onClick={() => setConfirmClearHistory(true)}
           >
             <Trash2 size={14} />
           </button>
@@ -173,6 +175,19 @@ export function ResultPane() {
 
       {/* 底部日志面板：默认收起 */}
       <LogPanel open={logOpen} toggle={() => setLogOpen((v) => !v)} />
+
+      {/* 清空历史二次确认：防手滑误触（收藏的记录不受影响） */}
+      <ConfirmDialog
+        open={confirmClearHistory}
+        title="清空历史"
+        message="确定清空全部调用历史吗？收藏的记录会保留，清空后不可恢复。"
+        confirmText="清空"
+        onCancel={() => setConfirmClearHistory(false)}
+        onConfirm={() => {
+          useAppStore.getState().clearHistory();
+          setConfirmClearHistory(false);
+        }}
+      />
     </div>
   );
 }
@@ -224,11 +239,20 @@ function HistoryPanel({ onExpand }: { onExpand: (entry: HistoryEntry) => void })
         <div className="relative">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-inksoft" />
           <input
-            className="field !py-1 pl-7"
+            className={`field !py-1 pl-7 ${keyword ? "pr-7" : ""}`}
             placeholder="搜索工具名 / Server / 入参…"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
+          {keyword && (
+            <button
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+              aria-label="清空搜索"
+              onClick={() => setKeyword("")}
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
         <div className="flex overflow-hidden rounded-md border border-line">
           {(

@@ -18,11 +18,12 @@ import {
   Terminal,
   Unplug,
   Wrench,
+  X,
 } from "lucide-react";
 import { activeEnvName, useAppStore } from "../store";
 import type { TreeNode } from "../types";
 import { isSensitiveKey, parseSensitiveKeys } from "../lib/sensitive";
-import { Collapse, EmptyState, StatusDot } from "./ui";
+import { Collapse, EmptyState, StatusDot, Tooltip } from "./ui";
 import { ServerFormModal } from "./ServerFormModal";
 
 /** 工具列表栏 */
@@ -60,13 +61,14 @@ export function ToolPane() {
 
   /** 栏头右侧的收起按钮（空态/正常态共用） */
   const collapseBtn = (
-    <button
-      className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
-      title="收起工具列表"
-      onClick={collapseWithAnim}
-    >
-      <PanelLeftClose size={14} />
-    </button>
+    <Tooltip content="收起工具列表">
+      <button
+        className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+        onClick={collapseWithAnim}
+      >
+        <PanelLeftClose size={14} />
+      </button>
+    </Tooltip>
   );
   /** 按关键词过滤（名称 + 描述） */
   const filtered = useMemo(() => {
@@ -135,17 +137,26 @@ export function ToolPane() {
         </div>
       </div>
 
-      {/* 搜索框 */}
+      {/* 搜索框（有输入时显示一键清空 ×） */}
       {status === "connected" && (
         <div className="border-b border-line p-2">
           <div className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-inksoft" />
             <input
-              className="field !py-1 pl-7"
+              className={`field !py-1 pl-7 ${keyword ? "pr-7" : ""}`}
               placeholder="搜索工具…"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
+            {keyword && (
+              <button
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+                aria-label="清空搜索"
+                onClick={() => setKeyword("")}
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -287,7 +298,9 @@ function PaneWrap({
   );
 }
 
-/** 图标按钮 */
+/**
+ * 图标按钮：悬浮提示统一走 Tooltip 气泡（WKWebView 不渲染原生 title，悬浮无反应）。
+ */
 function IconBtn({
   children,
   title,
@@ -300,14 +313,15 @@ function IconBtn({
   disabled?: boolean;
 }) {
   return (
-    <button
-      className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
-      title={title}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </button>
+    <Tooltip content={title}>
+      <button
+        className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
+        onClick={onClick}
+        disabled={disabled}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 

@@ -9,7 +9,7 @@ import { activeEnvName, useAppStore, scheduleSyncExport } from "../store";
 import type { ServerConfig } from "../types";
 import { siblingNameConflict } from "../lib/tree";
 import { parseSensitiveKeys, stringifySensitiveKeys } from "../lib/sensitive";
-import { GrowTextarea, Modal } from "./ui";
+import { GrowTextarea, isImeComposing, Modal } from "./ui";
 import { KVEditor } from "./KVEditor";
 
 /** 空/新建时的默认配置 */
@@ -75,6 +75,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
   const [testing, setTesting] = useState(false);
   /** 连通性测试结果：ok=成功（绿色提示），否则红色错误 */
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 调用超时输入草稿：null = 无编辑中间态（显示 cfg 值）。允许清空重输，失焦/回车才校验回填 */
+  const [timeoutDraft, setTimeoutDraft] = useState<string | null>(null);
   /** 弹窗内容滚动容器：反馈出现在顶部时把视图滚回去，保证看得到 */
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -109,6 +111,28 @@ export function ServerFormModal({ parentId, onClose }: Props) {
   const patch = (p: Partial<ServerConfig>) => {
     setCfg((c) => ({ ...c, ...p }));
     setTestMsg(null);
+  };
+
+  /**
+   * 由草稿计算最终超时值（纯函数，blur 与保存提交共用，双路径幂等）：
+   * 非法/清空回退 fallback，合法值收敛到 1000~600000ms。
+   * 保存时必须重新解析草稿而非依赖 cfg——点保存触发的 blur 里 setCfg 是异步的，
+   * submit 闭包捕获的还是旧 cfg，不重算会把旧超时存进库。
+   */
+  const resolveTimeout = (draft: string | null, fallback: number): number => {
+    if (draft == null) return fallback;
+    const n = Number(draft);
+    return Number.isFinite(n) && draft.trim() !== ""
+      ? Math.min(600_000, Math.max(1_000, Math.floor(n)))
+      : fallback;
+  };
+
+  /** 提交超时草稿（失焦/回车）：按 resolveTimeout 回填 cfg，清空草稿态 */
+  const commitTimeout = () => {
+    if (timeoutDraft == null) return;
+    const v = resolveTimeout(timeoutDraft, cfg.timeout_ms);
+    if (v !== cfg.timeout_ms) patch({ timeout_ms: v });
+    setTimeoutDraft(null);
   };
 
   /** 校验配置有效性：返回错误文案，通过时返回空串 */
@@ -189,7 +213,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
         if (editNode.name !== name.trim()) {
           await renameNode(editNode.id, name.trim());
         }
-        const saved = { ...cfg, node_id: editNode.id };
+        // 超时从草稿重解析：保存点击前的 blur 才 setCfg（异步），闭包里 cfg 可能是旧值
+        const saved = { ...cfg, node_id: editNode.id, timeout_ms: resolveTimeout(timeoutDraft, cfg.timeout_ms) };
         await api.saveServerConfig(saved);
         useAppStore.getState().updateConfigCache(saved);
       } else {
@@ -199,7 +224,11 @@ export function ServerFormModal({ parentId, onClose }: Props) {
           "server",
           name.trim(),
         );
-        const saved = { ...cfg, node_id: node.id };
+        const saved = {
+          ...cfg,
+          node_id: node.id,
+          timeout_ms: resolveTimeout(timeoutDraft, cfg.timeout_ms),
+        };
         await api.saveServerConfig(saved);
         useAppStore.getState().updateConfigCache(saved);
         await reloadNodes({ keepExpand: true });
@@ -313,7 +342,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                   启动命令
                   <span className="ml-0.5 text-err" title="必填">*</span>
                 </label>
-                <GrowTextarea
+                {/* 单行值（换行会破坏子进程启动）：单行 input，防止误入换行符 */}
+                <input
                   className="field font-mono"
                   placeholder="npx / uvx / node …"
                   value={cfg.command ?? ""}
@@ -342,7 +372,7 @@ export function ServerFormModal({ parentId, onClose }: Props) {
               />
               <div>
                 <label className="label">工作目录（可选）</label>
-                <GrowTextarea
+                <input
                   className="field font-mono"
                   placeholder="/path/to/dir"
                   value={cfg.working_dir ?? ""}
@@ -359,6 +389,7 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                 </label>
                 <GrowTextarea
                   className="field font-mono"
+                  minRows={1} // 单行起步与表单其余输入框对齐；带 token 的超长 URL 粘贴后自动折行展示
                   placeholder="http://127.0.0.1:3000/mcp"
                   value={cfg.url ?? ""}
                   onChange={(e) => patch({ url: e.target.value })}
@@ -378,19 +409,20 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                   patch({ sensitive_headers: stringifySensitiveKeys(keys) })
                 }
                 availableVars={availableVars}
+                singleLineValue
               />
             </div>
           )}
 
-          {/* 环境变量引用说明：环境值在顶栏「环境」中管理，这里只做引用 */}
+          {/* 说明（环境变量引用 + 隐私合并为一条，控制弹窗高度）：环境值在顶栏「环境」中管理，这里只做引用 */}
           <div className="flex items-start gap-1.5 rounded-md bg-panel2 p-2.5 text-[12px] leading-relaxed text-inksoft">
             <Info size={14} className="mt-0.5 shrink-0" />
             <span>
               值中可用
               <span className="mx-0.5 font-mono text-primarystrong">{"{{变量名}}"}</span>
-              引用环境变量（地址 / 命令 / 参数 / 环境变量 / 请求头均支持），连接时按当前环境
+              引用环境变量（在顶栏「环境」中定义，连接时按当前环境
               <b className="mx-0.5">{envName || "（未选择）"}</b>
-              替换。变量在顶栏「环境」中定义与修改，与本表单互不影响。
+              替换）；全部配置仅保存在本机 SQLite，不联网上传。
             </span>
           </div>
 
@@ -403,8 +435,12 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                 min={1000}
                 max={600000}
                 step={1000}
-                value={cfg.timeout_ms}
-                onChange={(e) => patch({ timeout_ms: Number(e.target.value) || 30000 })}
+                value={timeoutDraft ?? String(cfg.timeout_ms)}
+                onChange={(e) => setTimeoutDraft(e.target.value)}
+                onBlur={commitTimeout}
+                onKeyDown={(e) =>
+                  !isImeComposing(e) && e.key === "Enter" && (e.target as HTMLInputElement).blur()
+                }
               />
               <p className="mt-1 text-[11px] leading-snug text-inksoft/70">
                 实际生效取本值与 设置 → 调用 中全局值的较大者。
@@ -429,14 +465,6 @@ export function ServerFormModal({ parentId, onClose }: Props) {
               value={cfg.note ?? ""}
               onChange={(e) => patch({ note: e.target.value })}
             />
-          </div>
-
-          <div className="flex items-start gap-1.5 rounded-md bg-panel2 p-2.5 text-[12px] leading-relaxed text-inksoft">
-            <Info size={14} className="mt-0.5 shrink-0" />
-            <span>
-              隐私说明：命令、地址、请求头（含鉴权信息）仅保存在本机应用数据目录的
-              SQLite 中，MCPilot 不联网上传任何数据。
-            </span>
           </div>
         </div>
       )}

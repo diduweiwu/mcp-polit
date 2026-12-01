@@ -10,7 +10,10 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { BookmarkPlus, Play, Table2, Braces, Loader2, SlidersHorizontal, PanelLeftClose } from "lucide-react";
 import { useAppStore } from "../store";
 import { buildDefaults, pruneArgs, SchemaForm, type FormValue } from "./SchemaForm";
-import { EmptyState, isImeComposing, Modal, SearchSelect } from "./ui";
+import { EmptyState, isImeComposing, Modal, SearchSelect, Tooltip } from "./ui";
+
+/** 是否 macOS（快捷键提示文案用：运行 ⌘Enter，其余平台 Ctrl+Enter；与 TopBar 同款判断） */
+const IS_MAC = navigator.userAgent.includes("Mac");
 
 /** 参数栏 */
 export function ParamPane() {
@@ -168,9 +171,26 @@ export function ParamPane() {
     void runTool(selectedNodeId, selectedToolName, argsJson);
   };
 
+  /** 提交保存 Case（回车与「保存」按钮共用）：保存当前入参快照后收起命名输入 */
+  const commitCase = () => {
+    if (!caseName.trim() || !paramKey) return;
+    void saveParamCase(paramKey, caseName.trim(), JSON.stringify(pruneArgs(value, tool.input_schema)));
+    setNamingCase(false);
+    setCaseName("");
+  };
+
+  /** ⌘Enter / Ctrl+Enter 快捷运行：表单输入框或 JSON 编辑器内均可直达，不必移鼠标点「运行」 */
+  const handleRunShortcut = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+    if (isImeComposing(e) || running) return;
+    e.preventDefault();
+    doRun();
+  };
+
   return (
     <div
       className={`flex h-full flex-col overflow-hidden bg-panel/50 ${closing ? "anim-fade-out" : "anim-pane-in"}`}
+      onKeyDown={handleRunShortcut}
     >
       <PaneHeader title={`参数 · ${tool.name}`} tool={tool} mode={mode} setMode={switchMode} onCollapse={collapseWithAnim} />
 
@@ -246,7 +266,7 @@ export function ParamPane() {
           {running
             ? "调用中…"
             : namingCase
-              ? "输入 Case 名称后回车保存当前参数"
+              ? "输入 Case 名称后回车或点「保存」"
               : "参数会自动保留，也可保存为 Case"}
         </span>
         {namingCase ? (
@@ -260,14 +280,18 @@ export function ParamPane() {
               onChange={(e) => setCaseName(e.target.value)}
               onKeyDown={(e) => {
                 if (isImeComposing(e)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
-                if (e.key === "Enter" && caseName.trim() && paramKey) {
-                  void saveParamCase(paramKey, caseName.trim(), JSON.stringify(pruneArgs(value, tool.input_schema)));
-                  setNamingCase(false);
-                  setCaseName("");
-                }
+                if (e.metaKey || e.ctrlKey) return; // ⌘Enter 留给容器级「快捷运行」，避免保存+运行同时触发
+                if (e.key === "Enter") commitCase();
                 if (e.key === "Escape") setNamingCase(false);
               }}
             />
+            <button
+              className="btn-ghost h-8 !px-2"
+              disabled={!caseName.trim()}
+              onClick={commitCase}
+            >
+              保存
+            </button>
             <button
               className="btn-ghost h-8 !px-2"
               onClick={() => setNamingCase(false)}
@@ -277,21 +301,24 @@ export function ParamPane() {
           </div>
         ) : (
           <div className="flex items-center gap-1.5">
-            <button
-              className="btn-ghost h-8 gap-1 !px-2"
-              title="把当前入参保存为 Case，下次一键带入"
-              onClick={() => setNamingCase(true)}
-            >
-              <BookmarkPlus size={14} />
-            </button>
-            <button className="btn-primary h-8 gap-1.5" onClick={doRun} disabled={running}>
-              {running ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Play size={14} />
-              )}
-              {running ? "运行中…" : "运行"}
-            </button>
+            <Tooltip content="把当前入参保存为 Case，下次一键带入">
+              <button
+                className="btn-ghost h-8 gap-1 !px-2"
+                onClick={() => setNamingCase(true)}
+              >
+                <BookmarkPlus size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={`运行（${IS_MAC ? "⌘" : "Ctrl+"}Enter）`}>
+              <button className="btn-primary h-8 gap-1.5" onClick={doRun} disabled={running}>
+                {running ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Play size={14} />
+                )}
+                {running ? "运行中…" : "运行"}
+              </button>
+            </Tooltip>
           </div>
         )}
       </div>
@@ -385,13 +412,14 @@ function PaneHeader({
             </ModeBtn>
           </div>
         )}
-        <button
-          className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
-          title="收起参数栏"
-          onClick={onCollapse}
-        >
-          <PanelLeftClose size={14} />
-        </button>
+        <Tooltip content="收起参数栏">
+          <button
+            className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+            onClick={onCollapse}
+          >
+            <PanelLeftClose size={14} />
+          </button>
+        </Tooltip>
       </div>
     </div>
   );

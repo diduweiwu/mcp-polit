@@ -33,6 +33,9 @@ interface KVProps {
   /** 可引用的环境变量名列表（当前激活环境）。传入时在编辑器底部渲染提示条，
    *  点击变量chip复制 {{变量名}} 引用；传空数组时提示去环境管理里添加 */
   availableVars?: string[];
+  /** 是否强制使用单行输入框编辑值（默认 false：明文态用可增高文本框 GrowTextarea）。
+   *  适用于 HTTP 请求头等不允许换行的单行值场景，开启后明文态使用单行 input，与左侧键框对齐 */
+  singleLineValue?: boolean;
 }
 
 /**
@@ -57,7 +60,25 @@ function findDuplicateKeys(rows: Array<[string, string]>): string[] | null {
   return dups.size > 0 ? [...dups] : null;
 }
 
-/** 键值对编辑器：环境变量 / 自定义请求头用，输出 JSON 对象字符串 */
+/**
+ * 键值对编辑器：用于环境变量、自定义请求头等键值对配置，输出 JSON 对象字符串。
+ *
+ * @param props 组件属性，见 {@link KVProps}；传入 `singleLineValue` 时明文值框使用单行 `<input>`
+ * @returns 键值对编辑器 JSX 元素
+ * @throws 无（非法 JSON 输入会容错展示为空列表）
+ *
+ * @example
+ * ```tsx
+ * <KVEditor
+ *   title="自定义请求头"
+ *   json={headers}
+ *   onChange={(v, err) => setHeaders(v)}
+ *   keyPlaceholder="头名称，如 Authorization"
+ *   valuePlaceholder="值，如 Bearer {{TOKEN}}"
+ *   singleLineValue
+ * />
+ * ```
+ */
 export function KVEditor({
   title,
   json,
@@ -67,6 +88,7 @@ export function KVEditor({
   sensitiveKeys,
   onSensitiveKeysChange,
   availableVars,
+  singleLineValue = false,
 }: KVProps) {
   /** 从 JSON 解析出键值行（非法 JSON 时显示为空，合法性由父级提交校验提示） */
   const parsed: Array<[string, string]> = useMemo(() => {
@@ -305,20 +327,21 @@ export function KVEditor({
                 }}
               />
               {/* 值输入框：relative 容器承载 {{变量}} 补全下拉。
-                  打码行用密码 input（textarea 无法打码），其余用可增高文本框看长值 */}
+                  打码行或单行模式用 input（密码框打码 / HTTP 请求头等单行值），其余用可增高文本框看长值 */}
               <span className="relative flex min-w-0 flex-1">
-                {masked ? (
+                {masked || singleLineValue ? (
                   <input
                     {...valueEvents}
-                    className="field font-mono !py-1 !pr-1 tracking-widest"
+                    className={`field font-mono !py-1 ${masked ? "!pr-1 tracking-widest" : ""}`}
                     placeholder={valuePlaceholder}
-                    type="password"
+                    type={masked ? "password" : "text"}
                     value={v}
                   />
                 ) : (
                   <GrowTextarea
                     {...valueEvents}
                     className="field font-mono !py-1"
+                    minRows={1} // 单行起步与左侧键框对齐，长值（令牌等）粘贴后自动增高
                     placeholder={valuePlaceholder}
                     value={v}
                   />

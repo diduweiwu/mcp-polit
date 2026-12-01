@@ -55,6 +55,7 @@ export function SyncDirField({ value, onChange, onEnter, autoFocus }: SyncDirFie
     <div className="flex items-center gap-1.5">
       <GrowTextarea
         className="field min-w-0 flex-1 font-mono"
+        minRows={1}
         placeholder="~/mcpilot-sync/backend 或本地目录路径"
         value={value}
         autoFocus={autoFocus}

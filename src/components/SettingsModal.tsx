@@ -119,7 +119,7 @@ function AppearanceSection() {
         「跟随系统」会实时响应系统的深浅色切换。
       </p>
 
-      <label className="label">主题色</label>
+      <label className="label mt-4">主题色</label>
       <div className="mb-1 flex flex-wrap gap-2">
         {ACCENT_COLOR_OPTIONS.map((o) => (
           <button

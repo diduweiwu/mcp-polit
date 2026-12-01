@@ -14,13 +14,14 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
+  X,
   Zap,
 } from "lucide-react";
 import { activeEnvName, useAppStore } from "../store";
 import { THEME_MODE_OPTIONS, type ThemeMode } from "../theme";
 import { openRepoPage, REPO_URL, syncDirStatus } from "../api";
 import type { SyncDirResolve } from "../types";
-import { Dropdown, isImeComposing, MenuItem, Modal } from "./ui";
+import { Dropdown, isImeComposing, MenuItem, Modal, Tooltip } from "./ui";
 import { GithubIcon } from "./icons";
 import { SettingsModal } from "./SettingsModal";
 import { ProjectManageModal } from "./ProjectManageModal";
@@ -226,15 +227,26 @@ export function TopBar() {
         >
           {(close) => (
             <>
-              {/* 关键字过滤（项目多时快速定位）；新建入口用顶栏「新建项目」按钮，不在面板里重复 */}
+              {/* 关键字过滤（项目多时快速定位，有输入时显示一键清空 ×）；新建入口用顶栏「新建项目」按钮，不在面板里重复 */}
               <div className="px-2 pb-1 pt-0.5">
-                <input
-                  className="field !py-1 text-[12.5px]"
-                  autoFocus
-                  placeholder="搜索项目…"
-                  value={projectKw}
-                  onChange={(e) => setProjectKw(e.target.value)}
-                />
+                <div className="relative">
+                  <input
+                    className={`field !py-1 text-[12.5px] ${projectKw ? "pr-7" : ""}`}
+                    autoFocus
+                    placeholder="搜索项目…"
+                    value={projectKw}
+                    onChange={(e) => setProjectKw(e.target.value)}
+                  />
+                  {projectKw && (
+                    <button
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+                      aria-label="清空搜索"
+                      onClick={() => setProjectKw("")}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="max-h-[260px] overflow-y-auto">
                 {filteredProjects.map((p) => (
@@ -264,27 +276,30 @@ export function TopBar() {
           )}
         </Dropdown>
 
-        <button
-          className="btn-ghost h-8 !px-2"
-          title="新建项目"
-          onClick={() => {
-            setNewName("");
-            setNewError("");
-            setNewConflict(null);
-            setNewOpen(true);
-          }}
-        >
-          <FolderPlus size={15} />
-        </button>
+        <Tooltip content="新建项目">
+          <button
+            className="btn-ghost h-8 !px-2"
+            onClick={() => {
+              setNewName("");
+              setNewSyncDir(""); // 清空上次未提交的同步目录草稿，避免残留到下一次新建
+              setNewError("");
+              setNewConflict(null);
+              setNewOpen(true);
+            }}
+          >
+            <FolderPlus size={15} />
+          </button>
+        </Tooltip>
 
         {/* 管理项目：全部项目的重命名 / 配置同步目录 / 删除集中管理 */}
-        <button
-          className="btn-ghost h-8 !px-2"
-          title="管理项目（重命名 / 配置同步目录 / 删除）"
-          onClick={() => setManageOpen(true)}
-        >
-          <FolderCog size={15} />
-        </button>
+        <Tooltip content="管理项目（重命名 / 配置同步目录 / 删除）">
+          <button
+            className="btn-ghost h-8 !px-2"
+            onClick={() => setManageOpen(true)}
+          >
+            <FolderCog size={15} />
+          </button>
+        </Tooltip>
 
         {/* 全局环境切换：一处切换影响项目内全部 Server 的 {{}} 引用解析（Apifox 式） */}
         <Dropdown
@@ -354,36 +369,39 @@ export function TopBar() {
 
       {/* 右侧：均分布局 + 设置 + 主题色 + 明暗切换 + GitHub 仓库 */}
       <div className="flex items-center gap-1.5">
-        <button
-          className="btn-ghost h-8 !px-2"
-          title="四栏均分宽度（有折叠栏时先全部展开）"
-          onClick={() => useAppStore.getState().equalizeLayout()}
-        >
-          <Columns3 size={15} />
-        </button>
-        <button
-          className="btn-ghost h-8 !px-2"
-          title={IS_MAC ? "设置（⌘,）" : "设置（Ctrl+,）"}
-          onClick={() => useAppStore.getState().openSettings()}
-        >
-          <Settings size={15} />
-        </button>
+        <Tooltip content="四栏均分宽度（有折叠栏时先全部展开）">
+          <button
+            className="btn-ghost h-8 !px-2"
+            onClick={() => useAppStore.getState().equalizeLayout()}
+          >
+            <Columns3 size={15} />
+          </button>
+        </Tooltip>
+        <Tooltip content={IS_MAC ? "设置（⌘,）" : "设置（Ctrl+,）"}>
+          <button
+            className="btn-ghost h-8 !px-2"
+            onClick={() => useAppStore.getState().openSettings()}
+          >
+            <Settings size={15} />
+          </button>
+        </Tooltip>
         {/* 风格模式：下拉选择（亮色 / 暗色 / 跟随系统） */}
         <Dropdown
           align="right"
           trigger={(open, toggle) => (
-            <button
-              className="btn-ghost h-8 gap-1.5 !px-2.5"
-              title="风格模式"
-              onClick={toggle}
-            >
+            <Tooltip content="风格模式">
+              <button
+                className="btn-ghost h-8 gap-1.5 !px-2.5"
+                onClick={toggle}
+              >
               <ModeIcon mode={themeMode} />
               <span className="text-[12px]">{modeLabel}</span>
               <ChevronDown
                 size={12}
                 className={`text-inksoft transition-transform ${open ? "rotate-180" : ""}`}
               />
-            </button>
+              </button>
+            </Tooltip>
           )}
         >
           {(close) => (
@@ -409,13 +427,14 @@ export function TopBar() {
           )}
         </Dropdown>
         {/* GitHub 仓库主页：系统默认浏览器打开 */}
-        <button
-          className="btn-ghost h-8 !px-2"
-          title={`GitHub 仓库（${REPO_URL}）`}
-          onClick={() => void openRepoPage()}
-        >
-          <GithubIcon size={15} />
-        </button>
+        <Tooltip content={`GitHub 仓库（${REPO_URL}）`}>
+          <button
+            className="btn-ghost h-8 !px-2"
+            onClick={() => void openRepoPage()}
+          >
+            <GithubIcon size={15} />
+          </button>
+        </Tooltip>
       </div>
 
       {/* 新建项目弹窗（冲突选择弹窗打开期间禁用本弹窗的 Esc 关闭：按 Esc 只关最上层） */}
@@ -447,7 +466,7 @@ export function TopBar() {
         />
         <div className="mt-3">
           <label className="label">同步目录（可选，开启 Git 同步）</label>
-          <SyncDirField value={newSyncDir} onChange={setNewSyncDir} />
+          <SyncDirField value={newSyncDir} onChange={setNewSyncDir} onEnter={() => void submitNew()} />
           <p className="mt-1.5 text-[12px] leading-relaxed text-inksoft">
             填写后该项目与此目录绑定：目录必须是<b>空目录</b>（不存在会自动创建，非 git 目录会自动
             <span className="font-mono"> git init</span>；已 init 过的空仓库可直接用）；已有数据的 MCPilot
