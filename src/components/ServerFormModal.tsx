@@ -462,7 +462,7 @@ function Radio({
       className={`flex-1 rounded-md border p-2.5 text-left transition-colors ${
         checked
           ? "border-primary bg-primarysoft"
-          : "border-line hover:border-inksoft/40 hover:bg-panel2"
+          : "border-line hover:border-inksoft/40 hover:bg-hover"
       }`}
     >
       <div className={`text-[13px] font-medium ${checked ? "text-primarystrong" : ""}`}>

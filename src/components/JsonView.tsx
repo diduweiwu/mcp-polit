@@ -76,7 +76,7 @@ function StringLeaf({ name, value }: { name?: string; value: string }) {
         {displayed}
       </span>
       <button
-        className={`shrink-0 rounded p-0.5 text-inksoft transition-opacity hover:bg-panel2 hover:text-ink ${
+        className={`shrink-0 rounded p-0.5 text-inksoft transition-opacity hover:bg-hover hover:text-ink ${
           copied ? "opacity-100" : "opacity-0 group-hover:opacity-100"
         }`}
         title={copied === "fail" ? "复制失败" : "复制该值（原始文本）"}
@@ -116,7 +116,7 @@ function Collapsible({
   return (
     <div className="leading-snug">
       <button
-        className="flex items-center gap-1 rounded py-[1px] text-left hover:bg-panel2"
+        className="flex items-center gap-1 rounded py-[1px] text-left hover:bg-hover"
         onClick={() => setOpen((v) => !v)}
       >
         {open ? (

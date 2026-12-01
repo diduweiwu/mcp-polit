@@ -21,7 +21,8 @@ import type {
   ToolInfo,
   TreeNode,
 } from "./types";
-import { applyThemeMode, type ThemeMode } from "./theme";
+import { applyThemeMode, applyAccentColor, resolveAccentColor, DEFAULT_ACCENT_KEY, type ThemeMode } from "./theme";
+import { randomNodeIcon } from "./lib/node-icons";
 
 /** 结果面板最多保留的历史条数 */
 const MAX_RESULTS = 50;
@@ -124,6 +125,8 @@ interface AppState {
 
   /* 主题设置 */
   themeMode: ThemeMode;
+  /** 主题色 key（theme.ts 的 ACCENT_COLOR_OPTIONS；写入 --c-primary，按钮/选中/悬浮色随之派生） */
+  accentColor: string;
 
   /* 全局调用超时（秒）：工具调用的超时下限，实际生效取与 Server 配置较大的值 */
   callTimeoutSecs: number;
@@ -210,6 +213,12 @@ interface AppState {
   /** 设置主题色（持久化） */
   /** 切换明暗（持久化） */
   setThemeMode: (mode: ThemeMode) => Promise<void>;
+
+  /**
+   * 切换主题色（持久化）：色值写入根元素 --c-primary，强主色/悬浮色随之自动派生。
+   * key 必须是 theme.ts ACCENT_COLOR_OPTIONS 中的项；未知 key 回退默认天蓝。
+   */
+  setAccentColor: (key: string) => Promise<void>;
 
   /**
    * 修改全局调用超时（秒，持久化）。
@@ -320,6 +329,8 @@ interface AppState {
   openTreeSearch: () => void;
   /** 关闭资源树搜索弹窗 */
   closeTreeSearch: () => void;
+  /** 一键为当前项目全部目录 / Server 随机分配图标（并触发同步导出） */
+  randomizeAllIcons: () => Promise<void>;
   /** 切换工具列表栏折叠/展开 */
   toggleToolsCollapsed: () => void;
   /** 切换参数栏折叠/展开 */
@@ -379,7 +390,9 @@ async function fetchTools(id: number): Promise<ToolInfo[] | null> {
 
 export const useAppStore = create<AppState>((set, get) => ({
   initialized: false,
+  /* 主题 */
   themeMode: "light",
+  accentColor: DEFAULT_ACCENT_KEY,
   callTimeoutSecs: DEFAULT_CALL_TIMEOUT_SECS,
   syncChanges: {},
   settingsOpen: false,
@@ -421,10 +434,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       const map = Object.fromEntries(kv);
       const mode = (map["theme_mode"] as ThemeMode) || "light";
       applyThemeMode(mode);
+      // 主题色恢复：未知/未设置的 key 归一到默认（resolveAccentColor 查不到即回退）
+      const accentRaw = map["accent_color"] ?? "";
+      const accentColor = resolveAccentColor(accentRaw) ? accentRaw : DEFAULT_ACCENT_KEY;
+      applyAccentColor(resolveAccentColor(accentColor));
       const toolParams = JSON.parse(map["tool_params"] || "{}") as Record<string, string>;
       const cases = JSON.parse(map["tool_cases"] || "{}") as Record<string, ParamCase[]>;
       const callTimeoutSecs = clampCallTimeoutSecs(map["call_timeout_secs"]);
-      set({ themeMode: mode, settings: map, toolParams, cases, callTimeoutSecs });
+      set({ themeMode: mode, accentColor, settings: map, toolParams, cases, callTimeoutSecs });
     } catch {
       /* 后端未就绪时用默认值 */
     }
@@ -456,6 +473,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     applyThemeMode(mode);
     set({ themeMode: mode });
     await api.saveSetting("theme_mode", mode).catch(() => {});
+  },
+
+  async setAccentColor(key) {
+    applyAccentColor(resolveAccentColor(key));
+    set({ accentColor: resolveAccentColor(key) ? key : DEFAULT_ACCENT_KEY });
+    await api.saveSetting("accent_color", key).catch(() => {});
   },
 
   async setCallTimeoutSecs(secs) {
@@ -926,6 +949,32 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   closeTreeSearch() {
     set({ treeSearchOpen: false });
+  },
+
+  /**
+   * 一键为当前项目全部目录 / Server 随机分配图标。
+   *
+   * 逐节点调用 set_node_icon，全部完成后统一刷新树并触发一次同步导出
+   * （避免沿用逐节点 setNodeIcon 造成 N 次整树 reload）；单个节点失败不
+   * 中断其余节点，失败数写入日志面板。
+   *
+   * @example
+   * await useAppStore.getState().randomizeAllIcons(); // 同步条骰子按钮
+   */
+  async randomizeAllIcons() {
+    const s = get();
+    if (s.nodes.length === 0) return;
+    const results = await Promise.allSettled(
+      s.nodes.map((n) => api.setNodeIcon(n.id, randomNodeIcon().key)),
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0) {
+      s.addLog("error", `随机图标：${failed}/${s.nodes.length} 个节点设置失败，完整错误见控制台`);
+    } else {
+      s.addLog("info", `已为全部 ${s.nodes.length} 个目录 / Server 随机图标`);
+    }
+    await get().reloadNodes({ keepExpand: true });
+    scheduleSyncExport();
   },
 
   toggleToolsCollapsed() {

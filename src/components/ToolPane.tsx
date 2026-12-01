@@ -61,7 +61,7 @@ export function ToolPane() {
   /** 栏头右侧的收起按钮（空态/正常态共用） */
   const collapseBtn = (
     <button
-      className="rounded p-1 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+      className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
       title="收起工具列表"
       onClick={collapseWithAnim}
     >
@@ -183,7 +183,7 @@ export function ToolPane() {
                 className={`group mb-1 w-full cursor-pointer select-none rounded-md border p-2 text-left transition-colors ${
                   active
                     ? "border-primary bg-primarysoft"
-                    : "border-transparent hover:border-line hover:bg-panel2"
+                    : "border-transparent hover:border-line hover:bg-hover"
                 }`}
               >
                 <div className="flex items-start gap-1">
@@ -196,7 +196,7 @@ export function ToolPane() {
                   {/* 描述展开/收起角标：悬停卡片时出现，点击只切换展开不影响选中 */}
                   {t.description && (
                     <button
-                      className={`shrink-0 rounded p-0.5 text-inksoft/60 transition-all hover:bg-panel2 hover:text-ink ${
+                      className={`shrink-0 rounded p-0.5 text-inksoft/60 transition-all hover:bg-hover hover:text-ink ${
                         expanded ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                       }`}
                       title={expanded ? "收起描述" : "查看完整描述"}
@@ -301,7 +301,7 @@ function IconBtn({
 }) {
   return (
     <button
-      className="rounded p-1.5 text-inksoft transition-colors hover:bg-panel2 hover:text-ink disabled:opacity-50"
+      className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
       title={title}
       onClick={onClick}
       disabled={disabled}

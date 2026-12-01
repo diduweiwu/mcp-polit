@@ -205,7 +205,7 @@ export function ProjectManageModal({ open, onClose }: ProjectManageModalProps) {
               return (
                 <div
                   key={p.id}
-                  className="group flex items-center gap-2.5 rounded-md border border-line px-3 py-2 transition-colors hover:bg-panel2"
+                  className="group flex items-center gap-2.5 rounded-md border border-line px-3 py-2 transition-colors hover:bg-hover"
                 >
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"

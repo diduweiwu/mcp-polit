@@ -147,7 +147,7 @@ export function Modal({
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="text-[14px] font-semibold">{title}</div>
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
             onClick={requestClose}
             title="关闭"
           >
@@ -343,7 +343,7 @@ export function MenuItem({
 }) {
   return (
     <button
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-panel2 ${
+      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-hover ${
         danger ? "text-err" : "text-ink"
       }`}
       onClick={onClick}
@@ -614,7 +614,7 @@ export function SearchSelect({
               filtered.map((o) => (
                 <button
                   key={o.value}
-                  className="flex w-full items-center gap-2 truncate px-3 py-1.5 text-left font-mono text-[12px] text-ink hover:bg-panel2"
+                  className="flex w-full items-center gap-2 truncate px-3 py-1.5 text-left font-mono text-[12px] text-ink hover:bg-hover"
                   title={o.label}
                   onClick={() => {
                     onSelect(o.value);

@@ -1,5 +1,5 @@
 /**
- * 设置弹窗：左侧竖排 tab 导航 + 右侧内容区——外观（明暗三态）、
+ * 设置弹窗：左侧竖排 tab 导航 + 右侧内容区——外观（明暗三态、主题色）、
  * 调用（全局调用超时）、关于（版本信息 + 在线更新）。
  * 弹窗固定高度（Modal height），切 tab 时尺寸不跳变，内容超长由右侧区域内部滚动。
  */
@@ -21,7 +21,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useAppStore, MAX_CALL_TIMEOUT_SECS } from "../store";
 import { CHANGELOG_RAW, getVersionNotes } from "../lib/changelog";
-import { type ThemeMode } from "../theme";
+import { ACCENT_COLOR_OPTIONS, type ThemeMode } from "../theme";
 import { openRepoPage, REPO_URL } from "../api";
 import { isImeComposing, Modal, Tooltip } from "./ui";
 import { GithubIcon } from "./icons";
@@ -72,7 +72,7 @@ export function SettingsModal({ open, onClose }: Props) {
               className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-[12.5px] font-medium transition-colors ${
                 tab === t.key
                   ? "bg-panel text-primarystrong shadow-sm"
-                  : "text-inksoft hover:bg-panel/50 hover:text-ink"
+                  : "text-inksoft hover:bg-hover hover:text-ink"
               }`}
             >
               {t.icon}
@@ -92,9 +92,9 @@ export function SettingsModal({ open, onClose }: Props) {
   );
 }
 
-/** 外观 tab：明暗三态切换 */
+/** 外观 tab：明暗三态切换 + 主题色选择 */
 function AppearanceSection() {
-  const { themeMode, setThemeMode } = useAppStore();
+  const { themeMode, setThemeMode, accentColor, setAccentColor } = useAppStore();
 
   return (
     <section className="anim-fade-in">
@@ -107,7 +107,7 @@ function AppearanceSection() {
             className={`flex flex-1 items-center justify-center gap-1.5 rounded-md border py-2 text-[12.5px] transition-colors ${
               themeMode === o.key
                 ? "border-primary bg-primarysoft text-primarystrong"
-                : "border-line text-ink hover:bg-panel2"
+                : "border-line text-ink hover:bg-hover"
             }`}
           >
             {o.icon}
@@ -117,6 +117,27 @@ function AppearanceSection() {
       </div>
       <p className="text-[11.5px] text-inksoft/70">
         「跟随系统」会实时响应系统的深浅色切换。
+      </p>
+
+      <label className="label">主题色</label>
+      <div className="mb-1 flex flex-wrap gap-2">
+        {ACCENT_COLOR_OPTIONS.map((o) => (
+          <button
+            key={o.key}
+            onClick={() => void setAccentColor(o.key)}
+            className={`flex items-center gap-1.5 rounded-md border py-1.5 pl-2 pr-2.5 text-[12.5px] transition-colors ${
+              accentColor === o.key
+                ? "border-primary bg-primarysoft text-primarystrong"
+                : "border-line text-ink hover:bg-hover"
+            }`}
+          >
+            <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: o.color }} />
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11.5px] leading-relaxed text-inksoft/70">
+        主题色会影响按钮、选中高亮与悬浮反馈等强调色；悬浮反馈为所选颜色的淡色底，明暗两种模式下都已按可读性调校。
       </p>
     </section>
   );
@@ -199,7 +220,7 @@ function AboutSection() {
             {/* 本次版本更新日志：CHANGELOG.md 打包内置，离线可查（零网络请求） */}
             <Tooltip content="本次版本更新日志（离线可查）">
               <button
-                className="rounded p-1.5 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+                className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
                 aria-label="查看本次版本更新日志"
                 onClick={() => setLogOpen(true)}
               >
@@ -208,7 +229,7 @@ function AboutSection() {
             </Tooltip>
             <Tooltip content={`在浏览器打开 ${REPO_URL}`}>
               <button
-                className="rounded p-1.5 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+                className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
                 aria-label={`在浏览器打开 ${REPO_URL}`}
                 onClick={() => void openRepoPage()}
               >

@@ -386,7 +386,7 @@ function PaneHeader({
           </div>
         )}
         <button
-          className="rounded p-1 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+          className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
           title="收起参数栏"
           onClick={onCollapse}
         >
@@ -412,7 +412,7 @@ function ModeBtn({
   return (
     <button
       className={`flex items-center gap-1 px-2 py-1 text-[11.5px] transition-colors ${
-        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-panel2"
+        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-hover"
       }`}
       onClick={onClick}
     >

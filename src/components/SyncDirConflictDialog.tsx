@@ -66,7 +66,7 @@ export function SyncDirConflictDialog({ dir, onResolve, onCancel }: SyncDirConfl
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <button
-          className="w-full rounded-md border border-primary/40 px-3 py-2.5 text-left transition-colors hover:border-primary/60 hover:bg-panel2"
+          className="w-full rounded-md border border-primary/40 px-3 py-2.5 text-left transition-colors hover:border-primary/60 hover:bg-hover"
           onClick={() => onResolve("merge_git")}
         >
           <div className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -78,7 +78,7 @@ export function SyncDirConflictDialog({ dir, onResolve, onCancel }: SyncDirConfl
           </p>
         </button>
         <button
-          className="w-full rounded-md border border-primary/40 px-3 py-2.5 text-left transition-colors hover:border-primary/60 hover:bg-panel2"
+          className="w-full rounded-md border border-primary/40 px-3 py-2.5 text-left transition-colors hover:border-primary/60 hover:bg-hover"
           onClick={() => onResolve("merge_project")}
         >
           <div className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -95,7 +95,7 @@ export function SyncDirConflictDialog({ dir, onResolve, onCancel }: SyncDirConfl
       <div className="mb-1.5 text-[12px] font-medium text-ink">覆盖（一边将被清空）</div>
       <div className="grid grid-cols-2 gap-2">
         <button
-          className="w-full rounded-md border border-line px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-panel2"
+          className="w-full rounded-md border border-line px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-hover"
           onClick={() => onResolve("git")}
         >
           <div className="flex items-center gap-1.5 text-[13px] font-medium">
@@ -107,7 +107,7 @@ export function SyncDirConflictDialog({ dir, onResolve, onCancel }: SyncDirConfl
           </p>
         </button>
         <button
-          className="w-full rounded-md border border-line px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-panel2"
+          className="w-full rounded-md border border-line px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-hover"
           onClick={() => onResolve("project")}
         >
           <div className="flex items-center gap-1.5 text-[13px] font-medium">

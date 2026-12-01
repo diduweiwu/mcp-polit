@@ -356,7 +356,7 @@ export function TreePane() {
         </span>
         <div className="flex items-center gap-0.5">
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title={IS_MAC ? "搜索目录 / Server（⌘⇧F）" : "搜索目录 / Server（Ctrl+Shift+F）"}
             disabled={noProject}
             onClick={() => useAppStore.getState().openTreeSearch()}
@@ -364,7 +364,7 @@ export function TreePane() {
             <Search size={14} />
           </button>
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title={activeSyncDir ? "在文件管理器中打开项目目录" : "当前项目未绑定同步目录"}
             disabled={noProject || !activeSyncDir}
             onClick={openProjectDir}
@@ -372,7 +372,7 @@ export function TreePane() {
             <FolderOpen size={14} />
           </button>
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title="展开全部目录"
             disabled={noProject}
             onClick={() => useAppStore.getState().expandAllFolders()}
@@ -380,7 +380,7 @@ export function TreePane() {
             <ChevronsUpDown size={14} />
           </button>
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title="收起全部目录"
             disabled={noProject}
             onClick={() => useAppStore.getState().collapseAllFolders()}
@@ -388,7 +388,7 @@ export function TreePane() {
             <ChevronsDownUp size={14} />
           </button>
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
             title="收起资源树"
             onClick={collapseWithAnim}
           >
@@ -809,7 +809,7 @@ function IconPickerModal({
                   className={`flex h-9 w-full items-center justify-center rounded-md border transition-colors ${
                     active
                       ? "border-primary bg-primarysoft text-primarystrong"
-                      : "border-line text-inksoft hover:border-primary/50 hover:bg-panel2 hover:text-ink"
+                      : "border-line text-inksoft hover:border-primary/50 hover:bg-hover hover:text-ink"
                   }`}
                 >
                   <d.Icon size={16} />
@@ -898,6 +898,8 @@ function SyncBar() {
   const activeProjectId = useAppStore((s) => s.activeProjectId);
   const project = useAppStore((s) => s.projects.find((p) => p.id === s.activeProjectId));
   const { addLogs, reloadNodes, refreshSyncChanges } = useAppStore();
+  /** 当前项目节点数（一键随机图标按钮的禁用判断） */
+  const nodeCount = useAppStore((s) => s.nodes.length);
   /** 当前项目未推送的变更列表（同步目录 git status，推送后工作区干净自然清零） */
   const dirty =
     useAppStore((s) =>
@@ -1077,7 +1079,7 @@ function SyncBar() {
           <Dropdown
             trigger={(open, toggle) => (
               <button
-                className="flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] text-ink transition-colors hover:bg-panel"
+                className="flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] text-ink transition-colors hover:bg-hover"
                 onClick={toggle}
                 title={`当前分支：${info.current}（点击切换）`}
               >
@@ -1128,7 +1130,7 @@ function SyncBar() {
           <Tooltip content={`${notice.text}（点击查看详情）`}>
             <button
               aria-label={`同步结果提醒（点击查看详情）：${notice.text}`}
-              className={`shrink-0 rounded p-0.5 transition-colors hover:bg-panel ${
+              className={`shrink-0 rounded p-0.5 transition-colors hover:bg-hover ${
                 notice.level === "error"
                   ? "text-err"
                   : notice.level === "warn"
@@ -1149,7 +1151,7 @@ function SyncBar() {
         )}
         <span className="flex-1" />
         <button
-          className="rounded p-1 text-inksoft transition-colors hover:bg-panel hover:text-ink disabled:opacity-50"
+          className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
           title={info == null
             ? "推送：当前读不到分支信息，点击后需确认自动初始化仓库"
             : `推送：导出当前配置并 commit + push（分支 ${info.current}）`}
@@ -1159,7 +1161,7 @@ function SyncBar() {
           {busy === "push" ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
         </button>
         <button
-          className="rounded p-1 text-inksoft transition-colors hover:bg-panel hover:text-ink disabled:opacity-50"
+          className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
           title={info == null
             ? "拉取：当前读不到分支信息，点击后需确认自动初始化仓库"
             : `拉取：pull 并覆盖加载该分支的配置（分支 ${info.current}）`}
@@ -1167,6 +1169,14 @@ function SyncBar() {
           onClick={() => startSync("pull")}
         >
           {busy === "pull" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+        </button>
+        <button
+          className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
+          title="一键随机全部目录 / Server 的图标"
+          disabled={busy != null || nodeCount === 0}
+          onClick={() => void useAppStore.getState().randomizeAllIcons()}
+        >
+          <Dices size={13} />
         </button>
       </div>
 
@@ -1318,7 +1328,7 @@ function CtxItem({
 }) {
   return (
     <button
-      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-panel2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
+      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
         danger ? "text-err" : "text-ink"
       }`}
       onClick={onClick}

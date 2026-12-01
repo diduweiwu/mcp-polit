@@ -25,8 +25,10 @@
   --c-bg: #f4f6fa;
   --c-panel: #ffffff;
   --c-panel2: #f8fafc;
-  /* 悬浮反馈色：比 panel2 深两档，浅色面板上清晰可辨（#eaeef5 过淡，2026-11-19 用户反馈加深） */
-  --c-hover: #d9e1ee;
+  /* 悬浮反馈色：主题色的极淡透明底，全部可交互元素（按钮 / 图标 / 列表行 / 菜单项）
+     统一同色系悬浮反馈；比选中底色（primarysoft 14%）略深一档保证层级感；
+     透明底可自适应不同底色表面（panel / panel2 / panel2/60 叠加不脏） */
+  --c-hover: color-mix(in srgb, var(--c-primary) 15%, transparent);
   --c-line: #e4e9f0;
   --c-ink: #1e2430;
   --c-ink-soft: #67748c;
@@ -34,9 +36,10 @@
   --c-warn: #f59e0b;
   --c-err: #ef4444;
 
-  /* 主色调默认：天蓝色（可被用户设置覆盖） */
+  /* 主色调默认：天蓝色（设置 → 外观可选择主题色，JS 把所选色值写入根元素内联
+     --c-primary 覆盖这里的默认值）；强主色与悬浮色都从主色自动派生，换色只改一处 */
   --c-primary: #38bdf8;
-  --c-primary-strong: #0284c7;
+  --c-primary-strong: color-mix(in srgb, var(--c-primary) 70%, #000);
   --c-primary-soft: color-mix(in srgb, var(--c-primary) 14%, transparent);
 }
 
@@ -45,8 +48,8 @@
   --c-bg: #12141a;
   --c-panel: #191d26;
   --c-panel2: #1f242f;
-  /* 悬浮反馈色：比 panel2 亮一档，暗色面板上足够醒目 */
-  --c-hover: #29303e;
+  /* 悬浮反馈色：暗色下提高一档透明度保证可辨（对比度需暗色实测） */
+  --c-hover: color-mix(in srgb, var(--c-primary) 22%, transparent);
   --c-line: #2b3240;
   --c-ink: #e6eaf2;
   --c-ink-soft: #8b95a8;
@@ -232,7 +235,7 @@ input[type="radio"]:disabled {
     filter: brightness(1.08);
   }
   .btn-ghost {
-    @apply btn border border-line bg-panel text-ink hover:bg-panel2;
+    @apply btn border border-line bg-panel text-ink hover:bg-hover;
   }
   .btn-soft {
     @apply btn bg-primarysoft text-primarystrong hover:bg-primary/25;

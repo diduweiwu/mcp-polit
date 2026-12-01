@@ -100,7 +100,7 @@ export function ResultPane() {
         {/* 清空按钮（随 tab 变化） */}
         {tab === "results" ? (
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:opacity-40"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:opacity-40"
             title="清空当前结果"
             disabled={results.length === 0}
             onClick={clearResults}
@@ -109,7 +109,7 @@ export function ResultPane() {
           </button>
         ) : tab === "history" ? (
           <button
-            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:opacity-40"
+            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:opacity-40"
             title="清空历史（收藏的记录会保留）"
             disabled={history.length === 0}
             onClick={useAppStore.getState().clearHistory}
@@ -124,7 +124,7 @@ export function ResultPane() {
           <Loader2 size={13} className="animate-spin" /> 正在调用工具…
           <Tooltip content="取消本次调用（结果面板会记一条已取消）">
             <button
-              className="ml-auto rounded p-1 text-primarystrong/70 hover:bg-panel2 hover:text-primarystrong"
+              className="ml-auto rounded p-1 text-primarystrong/70 hover:bg-hover hover:text-primarystrong"
               onClick={() => void useAppStore.getState().cancelRun()}
             >
               <X size={13} />
@@ -244,7 +244,7 @@ function HistoryPanel({ onExpand }: { onExpand: (entry: HistoryEntry) => void })
               className={`flex-1 px-2 py-1 text-[11.5px] transition-colors ${
                 scope === key
                   ? "bg-primarysoft text-primarystrong"
-                  : "text-inksoft hover:bg-panel2"
+                  : "text-inksoft hover:bg-hover"
               }`}
             >
               {label}
@@ -429,7 +429,7 @@ function EntrySummary({
       className={`w-full rounded-md border p-2 text-left transition-colors ${
         expanded
           ? "border-primary bg-primarysoft"
-          : "border-line bg-panel hover:bg-panel2"
+          : "border-line bg-panel hover:bg-hover"
       }`}
     >
       <div className="flex items-center gap-1.5">
@@ -447,7 +447,7 @@ function EntrySummary({
         </span>
         {/* 星标：收藏/取消（停止冒泡，不触发展开切换） */}
         <button
-          className={`shrink-0 rounded p-0.5 transition-colors hover:bg-panel hover:text-warn ${
+          className={`shrink-0 rounded p-0.5 transition-colors hover:bg-hover hover:text-warn ${
             starred ? "text-warn" : "text-inksoft/50"
           }`}
           title={starred ? "取消收藏" : "收藏这条记录"}
@@ -483,7 +483,7 @@ function ViewToggle({
   return (
     <button
       className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-panel hover:text-ink"
+        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-hover hover:text-ink"
       }`}
       onClick={onClick}
     >
@@ -506,7 +506,7 @@ function TabBtn({
   return (
     <button
       className={`flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium transition-colors ${
-        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-panel2"
+        active ? "bg-primarysoft text-primarystrong" : "text-inksoft hover:bg-hover"
       }`}
       onClick={onClick}
     >
@@ -527,7 +527,7 @@ function CopyBtn({
 }) {
   return (
     <button
-      className="rounded p-1 text-inksoft hover:bg-panel hover:text-ink"
+      className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
       title={state === "fail" ? "复制失败" : title}
       onClick={onCopy}
     >
@@ -820,7 +820,7 @@ function ResultCard({
         <div className="flex shrink-0 items-center gap-0.5">
           {onToggleStar && (
             <button
-              className={`rounded p-1 transition-colors hover:bg-panel hover:text-warn disabled:cursor-not-allowed disabled:opacity-30 ${
+              className={`rounded p-1 transition-colors hover:bg-hover hover:text-warn disabled:cursor-not-allowed disabled:opacity-30 ${
                 starred ? "text-warn" : "text-inksoft"
               }`}
               title={canStar ? (starred ? "取消收藏" : "收藏这条记录") : "落盘完成后可收藏"}
@@ -835,7 +835,7 @@ function ResultCard({
           )}
           {onExpand && (
             <button
-              className="rounded p-1 text-inksoft transition-colors hover:bg-panel hover:text-ink"
+              className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
               title="放大查看（左请求 / 右响应，可复制 cURL）"
               onClick={(e) => {
                 e.stopPropagation();
@@ -861,7 +861,7 @@ function ResultCard({
               right={
                 <>
                   <button
-                    className="rounded p-1 text-inksoft transition-colors hover:bg-panel hover:text-ink"
+                    className="rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
                     title={revealHeaders ? "恢复脱敏显示" : "查看敏感头明文"}
                     aria-label={revealHeaders ? "恢复请求头脱敏显示" : "查看请求头明文"}
                     onClick={() => setRevealHeaders((v) => !v)}
@@ -956,7 +956,7 @@ function RequestPanel({ formattedArgs, curl, curlHint, requestHeaders, sensitive
         </span>
         <div className="flex shrink-0 items-center gap-0.5">
           <button
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-inksoft transition-colors hover:bg-panel hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-inksoft transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             title={curl ? "复制为 cURL（含请求头明文，注意粘贴场合）" : curlHint ?? "无法生成 cURL"}
             disabled={!curl}
             onClick={() => curl && void copyCurlText(curl)}
@@ -1155,7 +1155,7 @@ function ResultDrawer({ entry, onClose }: { entry: HistoryEntry; onClose: () => 
           </span>
           <span className="flex-1" />
           <button
-            className={`rounded p-1.5 transition-colors hover:bg-panel2 hover:text-warn ${
+            className={`rounded p-1.5 transition-colors hover:bg-hover hover:text-warn ${
               starred ? "text-warn" : "text-inksoft"
             }`}
             title={starred ? "取消收藏" : "收藏这条记录"}
@@ -1164,7 +1164,7 @@ function ResultDrawer({ entry, onClose }: { entry: HistoryEntry; onClose: () => 
             <Star size={15} className={starred ? "fill-current" : ""} />
           </button>
           <button
-            className="rounded p-1.5 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+            className="rounded p-1.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
             title="关闭（Esc）"
             onClick={requestClose}
           >
@@ -1239,7 +1239,7 @@ function LogPanel({ open, toggle }: LogPanelProps) {
             <>
               <div className="mb-1 flex justify-end">
                 <button
-                  className="rounded px-1.5 py-0.5 text-[11px] text-inksoft hover:bg-panel2 hover:text-err"
+                  className="rounded px-1.5 py-0.5 text-[11px] text-inksoft hover:bg-hover hover:text-err"
                   title="清空全部日志"
                   onClick={clearLogs}
                 >

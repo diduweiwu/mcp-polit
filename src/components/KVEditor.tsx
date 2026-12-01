@@ -243,7 +243,7 @@ export function KVEditor({
       <div className="mb-1 flex items-center justify-between">
         <label className="label !mb-0">{title}</label>
         <button
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] text-inksoft hover:bg-panel2 hover:text-ink"
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] text-inksoft hover:bg-hover hover:text-ink"
           onClick={() => setRows([...rows, ["", ""]])}
         >
           <Plus size={12} /> 添加
@@ -346,7 +346,7 @@ export function KVEditor({
               </span>
               {sensitive && (
                 <button
-                  className="shrink-0 rounded p-0.5 text-inksoft transition-colors hover:bg-panel2 hover:text-ink"
+                  className="shrink-0 rounded p-0.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
                   title={masked ? "值已脱敏显示，点击查看明文" : "点击恢复脱敏显示"}
                   onClick={() => toggleReveal(k)}
                 >

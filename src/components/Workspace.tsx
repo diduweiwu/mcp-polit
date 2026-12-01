@@ -132,7 +132,7 @@ export function Workspace() {
 function CollapsedStrip({ title, onExpand }: { title: string; onExpand: () => void }) {
   return (
     <button
-      className="flex h-full w-full flex-col items-center gap-2 border-r border-line bg-panel/50 pt-2 text-inksoft transition-colors hover:bg-panel hover:text-ink"
+      className="flex h-full w-full flex-col items-center gap-2 border-r border-line bg-panel/50 pt-2 text-inksoft transition-colors hover:bg-hover hover:text-ink"
       aria-label={`展开${title}`}
       onClick={onExpand}
     >
