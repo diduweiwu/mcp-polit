@@ -46,6 +46,7 @@ import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
 import { ConfirmDialog, Dropdown, EmptyState, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
 import { ServerFormModal } from "./ServerFormModal";
+import { TreeSearchModal } from "./TreeSearchModal";
 
 /**
  * 当前拖拽中的源节点信息（HTML5 DnD 出于安全限制在 dragover 阶段读不到
@@ -54,6 +55,9 @@ import { ServerFormModal } from "./ServerFormModal";
  * descendantIds 用于拖拽目标校验：目录不能放进自己的后代里（防环）。
  */
 let dragSrc: { id: number; descendantIds: Set<number> } | null = null;
+
+/** 是否 macOS（快捷键提示文案用：搜索 ⌘⇧F，其余平台 Ctrl+Shift+F；与 TopBar 的 ⌘, 提示同款判断） */
+const IS_MAC = navigator.userAgent.includes("Mac");
 
 /**
  * 执行移动：调用 store.moveNode 并统一处理失败，
@@ -213,6 +217,32 @@ export function TreePane() {
   const [rootDragOver, setRootDragOver] = useState(false);
   /** 树内 HTML5 拖拽进行中：WKWebView 拖拽手势会扩展原生文本选区（整树泛蓝），期间禁选 */
   const [dragging, setDragging] = useState(false);
+  /** 资源树搜索弹窗开关（放 store：⌘⇧F 快捷键与栏头按钮共用，树折叠时快捷键先展开树） */
+  const treeSearchOpen = useAppStore((s) => s.treeSearchOpen);
+
+  /** 用系统文件管理器打开项目同步目录 */
+  const openProjectDir = () => {
+    if (!activeSyncDir) return;
+    api
+      .openDir(activeSyncDir)
+      .catch((e) => useAppStore.getState().addLog("error", `打开目录失败：${e}`));
+  };
+
+  /**
+   * 搜索弹窗选定后的定位：高亮目标条目并滚动到可视区。
+   *
+   * 目录/Server 的层级展开与选中已在弹窗内完成；这里延迟到展开动画
+   * （tree-children 240ms 高度过渡）结束后再滚动，动画中途滚动会落在移动中的布局上定位不准。
+   */
+  const locateFromSearch = (node: TreeNode) => {
+    setCtxHighlight(node.id);
+    useAppStore.getState().closeTreeSearch();
+    window.setTimeout(() => {
+      document
+        .querySelector(`[data-node-id="${node.id}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    }, 260);
+  };
 
   /** 收起资源树：先播 160ms 淡出，再触发折叠 */
   const collapseWithAnim = () => {
@@ -307,14 +337,6 @@ export function TreePane() {
     (s) => s.projects.find((p) => p.id === s.activeProjectId)?.sync_dir ?? null,
   );
 
-  /** 用系统文件管理器打开项目同步目录 */
-  const openProjectDir = () => {
-    if (!activeSyncDir) return;
-    api
-      .openDir(activeSyncDir)
-      .catch((e) => useAppStore.getState().addLog("error", `打开目录失败：${e}`));
-  };
-
   return (
     <div
       className={`flex h-full flex-col overflow-hidden ${
@@ -333,6 +355,14 @@ export function TreePane() {
           {activeName ? `${activeName} · 资源树` : "资源树"}
         </span>
         <div className="flex items-center gap-0.5">
+          <button
+            className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            title={IS_MAC ? "搜索目录 / Server（⌘⇧F）" : "搜索目录 / Server（Ctrl+Shift+F）"}
+            disabled={noProject}
+            onClick={() => useAppStore.getState().openTreeSearch()}
+          >
+            <Search size={14} />
+          </button>
           <button
             className="rounded p-1 text-inksoft hover:bg-panel2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title={activeSyncDir ? "在文件管理器中打开项目目录" : "当前项目未绑定同步目录"}
@@ -668,6 +698,14 @@ export function TreePane() {
       {/* 更换图标弹窗：目录 / Server 通用 */}
       {iconTarget && (
         <IconPickerModal nodeId={iconTarget.id} onClose={() => setIconTarget(null)} />
+      )}
+
+      {/* 资源树搜索弹窗：选定后高亮并滚动定位到树中条目 */}
+      {treeSearchOpen && (
+        <TreeSearchModal
+          onClose={() => useAppStore.getState().closeTreeSearch()}
+          onPick={locateFromSearch}
+        />
       )}
     </div>
   );
@@ -1331,6 +1369,8 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
     <div>
       <div
         data-tree-item
+        // data-node-id：搜索弹窗选定后按 ID 查找 DOM 滚动定位
+        data-node-id={node.id}
         draggable
         onDragStart={(e) => {
           // 自身或子树内有连接握手中的 server：禁止拖动（结构变更与进行中的握手竞态）；

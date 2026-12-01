@@ -51,6 +51,158 @@ export function collectIds(entries: TreeEntry[]): number[] {
   return out;
 }
 
+/** 文本高亮区间（半开区间 [start, end)），下标基于原始文本（未小写化） */
+export interface TextRange {
+  start: number;
+  end: number;
+}
+
+/** 资源树搜索的单条命中结果 */
+export interface TreeSearchHit {
+  /** 命中的节点 */
+  node: TreeNode;
+  /** 从根到父目录的路径文本（不含自身名；根层节点为空串），如「数据工具 / 内网服务」 */
+  path: string;
+  /** 名称中命中关键字的高亮区间（未命中名称时为空数组） */
+  nameRanges: TextRange[];
+  /** 路径中命中关键字的高亮区间（未命中路径时为空数组） */
+  pathRanges: TextRange[];
+}
+
+/**
+ * 找出 tokens 在文本中的全部出现位置（不区分大小写），并合并重叠区间。
+ *
+ * @param text 原始文本
+ * @param tokens 已小写化的关键字列表（空列表返回空区间）
+ * @returns 合并后的高亮区间列表（按起始下标升序）
+ *
+ * @example
+ * collectMatchRanges("GitHub API", ["git"]); // [{ start: 0, end: 3 }]
+ */
+function collectMatchRanges(text: string, tokens: string[]): TextRange[] {
+  const lower = text.toLowerCase();
+  const raw: TextRange[] = [];
+  for (const t of tokens) {
+    let from = 0;
+    for (;;) {
+      const i = lower.indexOf(t, from);
+      if (i === -1) break;
+      raw.push({ start: i, end: i + t.length });
+      from = i + t.length;
+    }
+  }
+  // 合并重叠/相邻区间（多个关键字命中同一段文本时避免重复高亮）
+  raw.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: TextRange[] = [];
+  for (const r of raw) {
+    const last = merged[merged.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else merged.push({ ...r });
+  }
+  return merged;
+}
+
+/**
+ * 计算每个节点从根到父目录的路径文本（不含自身名，用「 / 」连接）。
+ *
+ * 路径只含目录层级；孤儿节点（父节点不在列表里）按根层处理（路径为空串）。
+ *
+ * @param nodes 当前项目的扁平节点列表（store.nodes）
+ * @returns 节点 ID -> 路径文本（根层节点为空串）
+ *
+ * @example
+ * const paths = buildNodePaths(nodes);
+ * paths.get(serverId); // "数据工具 / 内网服务"
+ */
+export function buildNodePaths(nodes: TreeNode[]): Map<number, string> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const paths = new Map<number, string>();
+  for (const n of nodes) {
+    const parts: string[] = [];
+    // visited 防御脏数据成环导致死循环
+    const visited = new Set<number>();
+    let cur = n.parent_id;
+    while (cur != null && !visited.has(cur)) {
+      visited.add(cur);
+      const parent = byId.get(cur);
+      if (!parent) break;
+      parts.unshift(parent.name.trim());
+      cur = parent.parent_id;
+    }
+    paths.set(n.id, parts.join(" / "));
+  }
+  return paths;
+}
+
+/**
+ * 按关键字搜索资源树的目录与 Server。
+ *
+ * 匹配规则：
+ * - 不区分大小写的子串匹配；空格分隔多个关键字，每个关键字在「名称或路径」
+ *   任一处命中即可（可分散：如「远程 github」= 路径含远程 + 名称含 github）；
+ * - 空关键字 = 按树序列出全部节点（快速浏览模式，无高亮区间）。
+ *
+ * 排序规则：名称命中越多的关键字排得越前（名称全命中 > 混合命中 > 仅路径命中）；
+ * 同分保持树的先根遍历顺序（父目录排在其子节点前，与树中视觉顺序一致）。
+ *
+ * @param nodes 当前项目的扁平节点列表（store.nodes）
+ * @param query 用户输入的搜索关键字
+ * @returns 命中结果列表（含名称/路径的高亮区间，供结果列表渲染）
+ *
+ * @example
+ * const hits = searchTreeNodes(nodes, "数据 github");
+ * hits[0].node.name;    // "GitHub API"
+ * hits[0].nameRanges;   // [{ start: 0, end: 3 }]
+ */
+export function searchTreeNodes(nodes: TreeNode[], query: string): TreeSearchHit[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const paths = buildNodePaths(nodes);
+  /** 中间结果（附排序分值：未命中名称的关键字数，0 = 名称全命中） */
+  const scored: Array<{ hit: TreeSearchHit; score: number }> = [];
+
+  // 先根遍历树，保证同级结果与树中视觉顺序一致
+  const walk = (entries: TreeEntry[]) => {
+    for (const e of entries) {
+      const path = paths.get(e.node.id) ?? "";
+      const nameLower = e.node.name.toLowerCase();
+      const pathLower = path.toLowerCase();
+      /** 命中名称 / 路径的关键字子集（用于计算各自的高亮区间） */
+      const nameTokens: string[] = [];
+      const pathTokens: string[] = [];
+      let hit = true;
+      for (const t of tokens) {
+        const inName = nameLower.includes(t);
+        const inPath = pathLower.includes(t);
+        // 关键字在名称和路径都不存在：整条不命中
+        if (!inName && !inPath) {
+          hit = false;
+          break;
+        }
+        if (inName) nameTokens.push(t);
+        if (inPath) pathTokens.push(t);
+      }
+      if (hit) {
+        scored.push({
+          hit: {
+            node: e.node,
+            path,
+            nameRanges: collectMatchRanges(e.node.name, nameTokens),
+            pathRanges: collectMatchRanges(path, pathTokens),
+          },
+          score: tokens.length - nameTokens.length,
+        });
+      }
+      walk(e.children);
+    }
+  };
+  walk(buildTree(nodes));
+
+  // 分值升序（名称命中在前）；Array#sort 稳定，同分保持树顺序
+  return scored
+    .sort((a, b) => a.score - b.score)
+    .map((s) => s.hit);
+}
+
 /**
  * 检查同一父目录下是否已存在同名同类型节点。
  *

@@ -169,6 +169,9 @@ interface AppState {
   /** 均分布局信号（计数器；TopBar 触发，Workspace 监听） */
   layoutEqualizeSignal: number;
 
+  /** 资源树搜索弹窗开关（栏头按钮与 ⌘⇧F 快捷键共用；放 store 以便树折叠时快捷键能先展开树再打开） */
+  treeSearchOpen: boolean;
+
   /* 日志（结果面板底部展示；最多保留 200 条） */
   logs: LogEntry[];
 
@@ -313,6 +316,10 @@ interface AppState {
 
   /** 切换资源树栏折叠/展开 */
   toggleTreeCollapsed: () => void;
+  /** 打开资源树搜索弹窗（树折叠时先展开资源树，再打开弹窗） */
+  openTreeSearch: () => void;
+  /** 关闭资源树搜索弹窗 */
+  closeTreeSearch: () => void;
   /** 切换工具列表栏折叠/展开 */
   toggleToolsCollapsed: () => void;
   /** 切换参数栏折叠/展开 */
@@ -394,6 +401,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toolsCollapsed: false,
   paramsCollapsed: false,
   layoutEqualizeSignal: 0,
+  treeSearchOpen: false,
   equalizeFromExpand: false,
   history: [],
   hasMoreHistory: false,
@@ -907,6 +915,17 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   toggleTreeCollapsed() {
     set((s) => ({ treeCollapsed: !s.treeCollapsed }));
+  },
+
+  openTreeSearch() {
+    /* 树折叠时先展开（TreePane 挂载后才渲染弹窗），再打开搜索；
+       同一帧内展开 + 开关一起置位，TreePane 挂载时弹窗即随渲染出现 */
+    if (get().treeCollapsed) get().toggleTreeCollapsed();
+    set({ treeSearchOpen: true });
+  },
+
+  closeTreeSearch() {
+    set({ treeSearchOpen: false });
   },
 
   toggleToolsCollapsed() {

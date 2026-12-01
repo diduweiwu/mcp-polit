@@ -101,7 +101,8 @@ export function TopBar() {
     p.name.toLowerCase().includes(projectKw.trim().toLowerCase()),
   );
 
-  /* 全局快捷键：⌘,（macOS）/ Ctrl+,（其他平台）打开设置（桌面应用惯例键位）。
+  /* 全局快捷键：⌘,（macOS）/ Ctrl+,（其他平台）打开设置（桌面应用惯例键位）；
+     ⌘⇧F / Ctrl+Shift+F 打开资源树搜索（对齐 IDE「全局搜索」键位习惯）。
      已打开时重复触发幂等；Esc 关闭由 Modal 自带 */
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -109,6 +110,16 @@ export function TopBar() {
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
         useAppStore.getState().openSettings();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "f" || e.key === "F")) {
+        // 输入法组合态不响应；存在全屏遮罩（Modal 弹窗、结果放大抽屉、右键菜单、
+        // 搜索弹窗自身）时不在主界面，不触发——全屏 fixed 遮罩是它们的共同特征
+        if (e.isComposing || e.keyCode === 229) return;
+        if (document.querySelector(".fixed.inset-0")) return;
+        if (useAppStore.getState().activeProjectId == null) return;
+        e.preventDefault();
+        useAppStore.getState().openTreeSearch();
       }
     };
     window.addEventListener("keydown", handler);
