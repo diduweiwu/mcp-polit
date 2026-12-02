@@ -4,7 +4,6 @@
  * 支持：目录无限嵌套、右键菜单（新建/复制/重命名/删除/编辑配置/断开）、拖拽移动、连接状态点。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   AlertCircle,
   AlertTriangle,
@@ -44,7 +43,7 @@ import { useAppStore } from "../store";
 import { buildTree, collectIds, siblingNameConflict, type TreeEntry } from "../lib/tree";
 import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
-import { ConfirmDialog, Dropdown, EmptyState, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
+import { ConfirmDialog, ContextMenu, Dropdown, EmptyState, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
 import { ServerFormModal } from "./ServerFormModal";
 import { TreeSearchModal } from "./TreeSearchModal";
 
@@ -461,14 +460,9 @@ export function TreePane() {
         )}
       </div>
 
-      {/* 右键菜单（Portal 到 body，避免被分栏绘制层覆盖） */}
-      {ctx && createPortal(
-        <>
-          <div className="fixed inset-0 z-40" onClick={closeCtx} onContextMenu={(e) => { e.preventDefault(); closeCtx(); }} />
-          <div
-            className="card anim-pop-in fixed z-50 min-w-[150px] overflow-hidden py-1 shadow-xl"
-            style={{ left: ctx.x, top: ctx.y }}
-          >
+      {/* 右键菜单（Portal 到 body，视口边缘自动翻转防遮挡） */}
+      {ctx && (
+        <ContextMenu x={ctx.x} y={ctx.y} onClose={closeCtx}>
             {ctx.node?.node_type === "folder" && (
               <>
                 <CtxItem icon={<FolderPlus size={13} />} label="新建子目录" onClick={runMenu(() => newFolderUnder(ctx.node!.id))} />
@@ -559,9 +553,7 @@ export function TreePane() {
                 <CtxItem icon={<Server size={13} />} label="新建 Server" onClick={runMenu(() => newUnder(null))} />
               </>
             )}
-          </div>
-        </>,
-        document.body,
+        </ContextMenu>
       )}
 
       {/* 新建目录弹窗（图标选择弹窗叠开时禁本层 Esc，防一次 Esc 关两层） */}

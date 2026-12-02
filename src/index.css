@@ -120,6 +120,10 @@ input[type="radio"]:disabled {
   from { opacity: 0; transform: translateY(-5px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes mcp-pop-up {
+  from { opacity: 0; transform: translateY(5px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 @keyframes mcp-slide-up {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -153,6 +157,9 @@ input[type="radio"]:disabled {
 }
 .anim-pop-in {
   animation: mcp-pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.anim-pop-up {
+  animation: mcp-pop-up 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .anim-slide-up {
   animation: mcp-slide-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;

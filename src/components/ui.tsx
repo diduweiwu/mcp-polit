@@ -301,6 +301,178 @@ export function Collapse({ open, children, className = "" }: CollapseProps) {
   );
 }
 
+/** 右键菜单定位计算结果 */
+export interface ContextMenuPos {
+  /** 菜单左上角 X 坐标（px，相对视口） */
+  left: number;
+  /** 菜单左上角 Y 坐标（px，相对视口） */
+  top: number;
+  /** 是否向上翻转展开（用于切换对称的入场过渡动画） */
+  openUp: boolean;
+}
+
+/**
+ * 计算右键菜单在视口内的安全定位坐标：默认从点击点向右下方展开，
+ * 当下方或右侧空间不足时自动向反方向翻转；双侧都放不下时夹紧在视口边缘留白内。
+ *
+ * @param anchorX 右键触发点的视口 X 坐标（e.clientX）
+ * @param anchorY 右键触发点的视口 Y 坐标（e.clientY）
+ * @param menuWidth 菜单实测宽度（建议使用 offsetWidth，不受缩放动画干扰）
+ * @param menuHeight 菜单实测高度（建议使用 offsetHeight，不受缩放动画干扰）
+ * @param viewportWidth 当前视口宽度（window.innerWidth）
+ * @param viewportHeight 当前视口高度（window.innerHeight）
+ * @param margin 菜单与视口四边的最小留白距离（px，默认 8）
+ * @returns 不会超出视口边界的菜单左上角坐标与垂直展开方向
+ * @throws 无
+ *
+ * @example
+ * ```ts
+ * const pos = computeContextMenuPos(e.clientX, e.clientY, 160, 220, window.innerWidth, window.innerHeight);
+ * // 若点击点靠近窗口底部，pos.openUp === true 且 pos.top + 220 <= window.innerHeight - 8
+ * ```
+ */
+export function computeContextMenuPos(
+  anchorX: number,
+  anchorY: number,
+  menuWidth: number,
+  menuHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  margin = 8,
+): ContextMenuPos {
+  let top: number;
+  let openUp: boolean;
+  if (anchorY + menuHeight <= viewportHeight - margin) {
+    top = Math.max(margin, anchorY);
+    openUp = false;
+  } else if (anchorY - menuHeight >= margin) {
+    top = Math.min(anchorY - menuHeight, viewportHeight - menuHeight - margin);
+    openUp = true;
+  } else {
+    top = Math.max(margin, viewportHeight - menuHeight - margin);
+    openUp = top + menuHeight / 2 < anchorY;
+  }
+
+  let left: number;
+  if (anchorX + menuWidth <= viewportWidth - margin) {
+    left = Math.max(margin, anchorX);
+  } else if (anchorX - menuWidth >= margin) {
+    left = Math.min(anchorX - menuWidth, viewportWidth - menuWidth - margin);
+  } else {
+    left = Math.max(margin, viewportWidth - menuWidth - margin);
+  }
+
+  return { left, top, openUp };
+}
+
+/** 右键菜单容器属性 */
+interface ContextMenuProps {
+  /** 右键触发点 X 坐标（e.clientX） */
+  x: number;
+  /** 右键触发点 Y 坐标（e.clientY） */
+  y: number;
+  /** 关闭回调（点击遮罩、再次右键遮罩或按 Escape 时触发） */
+  onClose: () => void;
+  /** 菜单项内容 */
+  children: ReactNode;
+  /** 额外样式类名（可选，默认已含 card / 最小宽度 / 阴影 / 视口限高） */
+  className?: string;
+}
+
+/**
+ * 视口自适应右键菜单容器：Portal 到 body，自动避开窗口底边与右边裁切。
+ *
+ * 定位机制：首次渲染隐藏测量真实布局尺寸（offsetWidth/offsetHeight，不受动画 scale 干扰），
+ * 在浏览器首帧绘制前通过 useLayoutEffect 同步计算出不溢出的坐标并决定向上/向下入场动画；
+ * 极端矮窗口下通过 max-h + overflow-y-auto 兜底可滚动访问全部菜单项。
+ *
+ * @param props 菜单坐标、关闭回调与子项内容
+ * @returns 挂载到 document.body 的右键菜单 Portal
+ * @throws 无
+ *
+ * @example
+ * ```tsx
+ * {ctx && (
+ *   <ContextMenu x={ctx.x} y={ctx.y} onClose={() => setCtx(null)}>
+ *     <MenuItem label="编辑" onClick={handleEdit} />
+ *   </ContextMenu>
+ * )}
+ * ```
+ */
+export function ContextMenu({ x, y, onClose, children, className = "" }: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [pos, setPos] = useState<ContextMenuPos | null>(null);
+
+  /** 按当前菜单实测尺寸与视口尺寸重新计算坐标 */
+  const reposition = useCallback(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const next = computeContextMenuPos(
+      x,
+      y,
+      el.offsetWidth,
+      el.offsetHeight,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    setPos((prev) =>
+      prev && prev.left === next.left && prev.top === next.top && prev.openUp === next.openUp
+        ? prev
+        : next,
+    );
+  }, [x, y]);
+
+  /* 绘制前同步测量并落位，避免先画在视口外再跳回的闪烁 */
+  useLayoutEffect(() => {
+    reposition();
+  }, [reposition]);
+
+  /* 窗口缩放时重新收拢进视口；按 Escape 关闭菜单（过滤输入法组合态） */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) {
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [reposition]);
+
+  return createPortal(
+    <>
+      <div
+        className="fixed inset-0 z-40"
+        onClick={onClose}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onClose();
+        }}
+      />
+      <div
+        ref={menuRef}
+        role="menu"
+        className={`card fixed z-50 max-h-[calc(100vh-16px)] min-w-[150px] overflow-y-auto py-1 shadow-xl ${
+          pos ? (pos.openUp ? "anim-pop-up" : "anim-pop-in") : ""
+        } ${className}`}
+        style={{
+          left: pos ? pos.left : x,
+          top: pos ? pos.top : y,
+          visibility: pos ? "visible" : "hidden",
+        }}
+      >
+        {children}
+      </div>
+    </>,
+    document.body,
+  );
+}
+
 /** 下拉菜单容器（带点击外部关闭） */
 export function Dropdown({
   trigger,
