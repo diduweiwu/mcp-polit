@@ -43,7 +43,7 @@ import { useAppStore } from "../store";
 import { buildTree, collectIds, siblingNameConflict, type TreeEntry } from "../lib/tree";
 import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
-import { ConfirmDialog, ContextMenu, Dropdown, EmptyState, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
+import { ConfirmDialog, ContextMenu, Dropdown, EmptyState, GrowTextarea, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
 import { ServerFormModal } from "./ServerFormModal";
 import { TreeSearchModal } from "./TreeSearchModal";
 
@@ -575,7 +575,8 @@ export function TreePane() {
         }
       >
         <label className="label">目录名称</label>
-        <input
+        <GrowTextarea
+          singleLine
           className="field"
           autoFocus
           placeholder="例如：数据工具 / 内网服务"
@@ -656,7 +657,8 @@ export function TreePane() {
         }
       >
         <label className="label">名称</label>
-        <input
+        <GrowTextarea
+          singleLine
           className="field"
           autoFocus
           value={renameName}
@@ -1225,7 +1227,8 @@ function SyncBar() {
           ，然后推送到远端仓库。
         </p>
         <label className="label">提交信息（可选）</label>
-        <input
+        <GrowTextarea
+          singleLine
           className="field"
           autoFocus
           placeholder="留空使用默认：MCPilot 配置同步"

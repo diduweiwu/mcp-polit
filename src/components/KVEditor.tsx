@@ -33,8 +33,8 @@ interface KVProps {
   /** 可引用的环境变量名列表（当前激活环境）。传入时在编辑器底部渲染提示条，
    *  点击变量chip复制 {{变量名}} 引用；传空数组时提示去环境管理里添加 */
   availableVars?: string[];
-  /** 是否强制使用单行输入框编辑值（默认 false：明文态用可增高文本框 GrowTextarea）。
-   *  适用于 HTTP 请求头等不允许换行的单行值场景，开启后明文态使用单行 input，与左侧键框对齐 */
+  /** 是否强制使用单行模式编辑值（默认 false：明文态用自动增高文本框 GrowTextarea）。
+   *  适用于 HTTP 请求头等不允许换行的单行值场景，开启后明文态单行起步不自动撑高、禁换行，但仍支持拖动高度 */
   singleLineValue?: boolean;
 }
 
@@ -63,7 +63,7 @@ function findDuplicateKeys(rows: Array<[string, string]>): string[] | null {
 /**
  * 键值对编辑器：用于环境变量、自定义请求头等键值对配置，输出 JSON 对象字符串。
  *
- * @param props 组件属性，见 {@link KVProps}；传入 `singleLineValue` 时明文值框使用单行 `<input>`
+ * @param props 组件属性，见 {@link KVProps}；传入 `singleLineValue` 时明文值框使用单行可拖动 `GrowTextarea`
  * @returns 键值对编辑器 JSX 元素
  * @throws 无（非法 JSON 输入会容错展示为空列表）
  *
@@ -311,8 +311,9 @@ export function KVEditor({
             },
           };
           return (
-            <div key={i} className="flex items-center gap-1.5">
-              <input
+            <div key={i} className="flex items-start gap-1.5">
+              <GrowTextarea
+                singleLine
                 className={`field min-w-0 flex-1 font-mono !py-1 ${
                   dupKeys?.includes(k.trim()) ? "!border-err/60" : ""
                 }`}
@@ -327,21 +328,22 @@ export function KVEditor({
                 }}
               />
               {/* 值输入框：relative 容器承载 {{变量}} 补全下拉。
-                  打码行或单行模式用 input（密码框打码 / HTTP 请求头等单行值），其余用可增高文本框看长值 */}
+                  打码行用密码 input（textarea 无法打码）；单行模式用 GrowTextarea singleLine（不自动撑高、禁换行、可拖动高度）；其余自动增高 */}
               <span className="relative flex min-w-0 flex-1">
-                {masked || singleLineValue ? (
+                {masked ? (
                   <input
                     {...valueEvents}
-                    className={`field font-mono !py-1 ${masked ? "!pr-1 tracking-widest" : ""}`}
+                    className="field font-mono !py-1 !pr-1 tracking-widest"
                     placeholder={valuePlaceholder}
-                    type={masked ? "password" : "text"}
+                    type="password"
                     value={v}
                   />
                 ) : (
                   <GrowTextarea
                     {...valueEvents}
+                    singleLine={singleLineValue}
                     className="field font-mono !py-1"
-                    minRows={1} // 单行起步与左侧键框对齐，长值（令牌等）粘贴后自动增高
+                    minRows={1} // 单行起步与左侧键框对齐；singleLine 禁换行且不自动撑高，均支持手动拖动高度
                     placeholder={valuePlaceholder}
                     value={v}
                   />
@@ -369,7 +371,7 @@ export function KVEditor({
               </span>
               {sensitive && (
                 <button
-                  className="shrink-0 rounded p-0.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+                  className="mt-1 shrink-0 rounded p-0.5 text-inksoft transition-colors hover:bg-hover hover:text-ink"
                   title={masked ? "值已脱敏显示，点击查看明文" : "点击恢复脱敏显示"}
                   onClick={() => toggleReveal(k)}
                 >
@@ -378,7 +380,7 @@ export function KVEditor({
               )}
               {sensitiveOn && (
                 <label
-                  className={`flex shrink-0 items-center gap-0.5 text-[11px] ${
+                  className={`mt-1.5 flex shrink-0 items-center gap-0.5 text-[11px] ${
                     sensitive ? "text-primarystrong" : "text-inksoft"
                   } ${!k.trim() ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
                   title="敏感信息：值在配置摘要与编辑器中打码显示（眼睛可临时查看明文），连接仍使用真实值"
@@ -394,7 +396,7 @@ export function KVEditor({
                 </label>
               )}
               <button
-                className="rounded p-1 text-inksoft hover:bg-err/10 hover:text-err"
+                className="mt-0.5 rounded p-1 text-inksoft hover:bg-err/10 hover:text-err"
                 title="删除"
                 onClick={() => {
                   setRows(rows.filter((_, idx) => idx !== i));

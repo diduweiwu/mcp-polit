@@ -12,7 +12,7 @@ import { Check, Pencil, Trash2 } from "lucide-react";
 import { useAppStore } from "../store";
 import { syncDirStatus } from "../api";
 import type { Project, SyncDirResolve } from "../types";
-import { ConfirmDialog, isImeComposing, Modal } from "./ui";
+import { ConfirmDialog, GrowTextarea, isImeComposing, Modal } from "./ui";
 import { SyncDirField } from "./SyncDirField";
 import { SyncDirConflictDialog } from "./SyncDirConflictDialog";
 
@@ -164,7 +164,8 @@ export function ProjectManageModal({ open, onClose }: ProjectManageModalProps) {
                       项目名称
                       <span className="ml-0.5 text-err" title="必填">*</span>
                     </label>
-                    <input
+                    <GrowTextarea
+                      singleLine
                       className="field"
                       autoFocus
                       value={editName}

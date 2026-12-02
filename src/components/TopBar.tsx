@@ -21,7 +21,7 @@ import { activeEnvName, useAppStore } from "../store";
 import { THEME_MODE_OPTIONS, type ThemeMode } from "../theme";
 import { openRepoPage, REPO_URL, syncDirStatus } from "../api";
 import type { SyncDirResolve } from "../types";
-import { Dropdown, isImeComposing, MenuItem, Modal, Tooltip } from "./ui";
+import { Dropdown, GrowTextarea, isImeComposing, MenuItem, Modal, Tooltip } from "./ui";
 import { GithubIcon } from "./icons";
 import { SettingsModal } from "./SettingsModal";
 import { ProjectManageModal } from "./ProjectManageModal";
@@ -456,7 +456,8 @@ export function TopBar() {
         }
       >
         <label className="label">项目名称</label>
-        <input
+        <GrowTextarea
+          singleLine
           className="field"
           autoFocus
           placeholder="例如：后端服务 / 数据工具集"

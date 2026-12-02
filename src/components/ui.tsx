@@ -9,6 +9,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEventHandler,
+  type KeyboardEventHandler,
   type ReactNode,
   type TextareaHTMLAttributes,
 } from "react";
@@ -810,59 +812,131 @@ const GROW_TEXTAREA_MAX = 240;
 /** 自动增高文本框的默认起步行数（空内容 / 短内容时的最小高度） */
 const GROW_TEXTAREA_DEFAULT_MIN_ROWS = 3;
 
+/** 自动增高文本框的属性 */
+export interface GrowTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  /** 最小行数（普通模式默认 3；singleLine 模式默认 1） */
+  minRows?: number;
+  /**
+   * 是否启用单行可拖动模式（默认 false）。
+   * 开启后默认保持单行高度且禁止输入/粘贴换行符，但仍保留右下角 resize-y 手柄允许用户随时手动拖动高度。
+   */
+  singleLine?: boolean;
+}
+
 /**
- * 可调高度的自动增高文本框：替代单行输入框展示长文本（长 URL / 命令 / 令牌等
- * 粘贴内容单行看不全的场景）。
+ * 计算文本框按指定行数展示时的最小像素高度（含内边距与边框）。
+ *
+ * @param el 目标 textarea DOM 元素
+ * @param rows 目标行数
+ * @returns 最小像素高度（px）；无法解析行高时返回 0
+ * @throws 无
+ *
+ * @example
+ * ```ts
+ * const minH = measureTextareaMinHeight(textareaEl, 1);
+ * ```
+ */
+function measureTextareaMinHeight(el: HTMLTextAreaElement, rows: number): number {
+  const border = el.offsetHeight - el.clientHeight;
+  const cs = getComputedStyle(el);
+  const line = parseFloat(cs.lineHeight);
+  return Number.isFinite(line)
+    ? Math.ceil(line * rows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + border)
+    : 0;
+}
+
+/**
+ * 可调高度的文本框：支持自动增高（多行/长文本）与单行可拖动（singleLine）两种模式。
  *
  * 行为：
- * - 配合 `.field` 类使用，外观与单行输入框一致，默认 3 行起步（`minRows` 可调）；
- * - 值变化（输入/粘贴/带入/清空）时高度自动跟随内容伸缩（超过 3 行继续增高，
- *   上限约 12 行，超出转内部滚动；清空回缩到 3 行）；
- * - 右下角拖拽手柄可手动调高（resize-y），拖出的高度保留到下次内容变化；
- * - 无空格长内容（如 JWT 令牌）按需强制折行，贴进去即可看全。
+ * - 配合 `.field` 类使用，外观与原生输入框一致；
+ * - 普通模式：默认 3 行起步（`minRows` 可调），内容变化时自动增高（上限 240px），且保留用户手动拖出的高度；
+ * - `singleLine` 模式：默认 1 行起步、不自动撑高（切换明文/打码或同行对齐不跳变）、拦截回车与粘贴换行，
+ *   但仍保留右下角 `resize-y` 拖拽手柄，允许用户随时拖高查看/编辑长内容；
+ * - 无空格长内容（如 JWT 令牌）按需强制折行，拖高即可看全。
  *
- * @param props 与原生 textarea 一致；受控用法（传 value）才能在输入/粘贴时自动增高；
- *        `minRows` 自定义最小行数（默认 3），传 1 可回到单行起步
- * @returns 自适应高度的 textarea 元素
+ * @param props 见 {@link GrowTextareaProps}
+ * @returns 支持垂直拖动高度的 textarea 元素
+ * @throws 无
  *
- * 使用示例：
+ * @example
  * ```tsx
+ * // 单行起步、防换行、但允许用户拖动高度：
  * <GrowTextarea
+ *   singleLine
  *   className="field font-mono"
- *   placeholder="http://127.0.0.1:3000/mcp"
- *   value={url}
- *   onChange={(e) => patch({ url: e.target.value })}
+ *   placeholder="npx / uvx / node …"
+ *   value={command}
+ *   onChange={(e) => patch({ command: e.target.value })}
  * />
  * ```
  */
 export function GrowTextarea({
-  minRows = GROW_TEXTAREA_DEFAULT_MIN_ROWS,
+  minRows,
+  singleLine = false,
+  onKeyDown,
+  onChange,
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number }) {
+}: GrowTextareaProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  // 挂载与值变化时重新测量：高度 = max(内容实高, 最小行数高度) + 上下边框
-  // （border-box，scrollHeight 不含边框，少 2px 会与 .field 单行输入框高度不齐）；
-  // 上限 GROW_TEXTAREA_MAX，超出转内部滚动。
-  // 手动拖拽设置的内联高度会被浏览器保留，直到下一次值变化重新按内容自适应。
+  const autoHeightRef = useRef<number | null>(null);
+  const userHeightRef = useRef<number | null>(null);
+  const effectiveMinRows = minRows ?? (singleLine ? 1 : GROW_TEXTAREA_DEFAULT_MIN_ROWS);
+
+  // 单行模式：仅初始化单行高度与最小高度限制，不随输入覆盖用户手动拖出的高度
   useLayoutEffect(() => {
+    if (!singleLine) return;
     const el = ref.current;
     if (!el) return;
+    const minH = measureTextareaMinHeight(el, effectiveMinRows);
+    if (minH > 0) {
+      el.style.minHeight = `${minH}px`;
+      if (!el.style.height) el.style.height = `${minH}px`;
+    }
+  }, [singleLine, effectiveMinRows]);
+
+  // 自动增高模式：测量内容高度并兼顾用户手动拖出的高度（拖高后继续输入不再弹回）
+  useLayoutEffect(() => {
+    if (singleLine) return;
+    const el = ref.current;
+    if (!el) return;
+    if (autoHeightRef.current !== null && Math.abs(el.offsetHeight - autoHeightRef.current) > 2) {
+      userHeightRef.current = el.offsetHeight;
+    }
     el.style.height = "auto";
     const border = el.offsetHeight - el.clientHeight;
-    // 最小行数高度 = 行高 × minRows + 上下内边距（按计算样式实测，不硬编码像素）
-    const cs = getComputedStyle(el);
-    const line = parseFloat(cs.lineHeight);
-    const minH = Number.isFinite(line)
-      ? line * minRows + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + border
-      : 0;
-    el.style.height = `${Math.max(Math.min(el.scrollHeight + border, GROW_TEXTAREA_MAX), minH)}px`;
-  }, [props.value, minRows]);
+    const minH = measureTextareaMinHeight(el, effectiveMinRows);
+    if (minH > 0) el.style.minHeight = `${minH}px`;
+    const autoH = Math.max(Math.min(el.scrollHeight + border, GROW_TEXTAREA_MAX), minH);
+    const finalH = Math.max(autoH, userHeightRef.current ?? 0);
+    el.style.height = `${finalH}px`;
+    autoHeightRef.current = finalH;
+  }, [singleLine, props.value, effectiveMinRows]);
+
+  /** 单行模式下拦截非 IME 的回车换行，并照常透传给外部按键处理（如表单提交 / 补全确认） */
+  const handleKeyDown: KeyboardEventHandler<HTMLTextAreaElement> = (e) => {
+    if (singleLine && e.key === "Enter" && !isImeComposing(e)) {
+      e.preventDefault();
+    }
+    onKeyDown?.(e);
+  };
+
+  /** 单行模式下清理粘贴带入的换行符，确保单行配置值不含 \r\n */
+  const handleChange: ChangeEventHandler<HTMLTextAreaElement> = (e) => {
+    if (singleLine && /[\r\n]/.test(e.target.value)) {
+      e.target.value = e.target.value.replace(/[\r\n]+/g, "");
+    }
+    onChange?.(e);
+  };
+
   return (
     <textarea
       {...props}
       ref={ref}
       rows={1}
-      className={`${props.className ?? ""} resize-y leading-[1.5] [overflow-wrap:anywhere]`}
+      onKeyDown={handleKeyDown}
+      onChange={handleChange}
+      className={`${props.className ?? ""} block resize-y leading-[1.5] [overflow-wrap:anywhere]`}
       style={{ overflowY: "auto", ...props.style }}
     />
   );

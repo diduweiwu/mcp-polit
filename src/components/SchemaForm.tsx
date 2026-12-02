@@ -205,20 +205,31 @@ function SchemaField({
         <Row label={label} required={required} desc={schema.description}>
           <div className="space-y-1.5">
             {arr.map((item, i) => (
-              <div key={i} className="flex items-center gap-1.5">
-                <input
-                  className="field !py-1"
-                  value={item === undefined || item === null ? "" : String(item)}
-                  onChange={(e) => {
-                    const next = [...arr];
-                    next[i] = itemType === "number" || itemType === "integer"
-                      ? e.target.value === "" ? undefined : Number(e.target.value)
-                      : e.target.value;
-                    onChange(next.filter((x) => x !== undefined));
-                  }}
-                />
+              <div key={i} className="flex items-start gap-1.5">
+                {itemType === "number" || itemType === "integer" ? (
+                  <input
+                    className="field !py-1"
+                    value={item === undefined || item === null ? "" : String(item)}
+                    onChange={(e) => {
+                      const next = [...arr];
+                      next[i] = e.target.value === "" ? undefined : Number(e.target.value);
+                      onChange(next.filter((x) => x !== undefined));
+                    }}
+                  />
+                ) : (
+                  <GrowTextarea
+                    singleLine
+                    className="field !py-1"
+                    value={item === undefined || item === null ? "" : String(item)}
+                    onChange={(e) => {
+                      const next = [...arr];
+                      next[i] = e.target.value;
+                      onChange(next.filter((x) => x !== undefined));
+                    }}
+                  />
+                )}
                 <button
-                  className="rounded p-1 text-inksoft hover:bg-err/10 hover:text-err"
+                  className="mt-0.5 rounded p-1 text-inksoft hover:bg-err/10 hover:text-err"
                   title="移除"
                   onClick={() => onChange(arr.filter((_, idx) => idx !== i))}
                 >

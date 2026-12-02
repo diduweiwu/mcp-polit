@@ -303,7 +303,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
               别名（显示在资源树中）
               <span className="ml-0.5 text-err" title="必填">*</span>
             </label>
-            <input
+            <GrowTextarea
+              singleLine
               className="field"
               placeholder="例如：文件系统 / 公司知识库"
               value={name}
@@ -342,8 +343,9 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                   启动命令
                   <span className="ml-0.5 text-err" title="必填">*</span>
                 </label>
-                {/* 单行值（换行会破坏子进程启动）：单行 input，防止误入换行符 */}
-                <input
+                {/* 单行值（换行会破坏子进程启动）：singleLine 禁换行，但保留垂直拖动高度能力 */}
+                <GrowTextarea
+                  singleLine
                   className="field font-mono"
                   placeholder="npx / uvx / node …"
                   value={cfg.command ?? ""}
@@ -372,7 +374,8 @@ export function ServerFormModal({ parentId, onClose }: Props) {
               />
               <div>
                 <label className="label">工作目录（可选）</label>
-                <input
+                <GrowTextarea
+                  singleLine
                   className="field font-mono"
                   placeholder="/path/to/dir"
                   value={cfg.working_dir ?? ""}
