@@ -13,17 +13,16 @@
 ### macOS（Homebrew，推荐）
 
 ```bash
-# 添加 Tap 并安装（Apple Silicon / Intel 通用包，安装后自动清理隔离属性可直接打开）
-brew tap diduweiwu/mcp-polit https://github.com/diduweiwu/mcp-polit.git
-# 若使用 Homebrew 7+ 提示 untrusted tap，先执行一次信任即可：
-# brew trust diduweiwu/mcp-polit
-brew install --cask mcpilot
+# 安装（Apple Silicon / Intel 通用包，安装后自动清理隔离属性可直接打开）
+brew install --cask diduweiwu/tap/mcpilot
 
-# 后续升级（也支持在应用内直接「检查更新」）
+# 或先手动 Tap 再安装，便于日常升级：
+brew tap diduweiwu/tap
+brew install --cask mcpilot
 brew upgrade --cask mcpilot
 ```
 
-> Windows / Linux 或偏好手动安装的用户，可前往 [GitHub Releases](https://github.com/diduweiwu/mcp-polit/releases/latest) 直接下载对应安装包。
+> 首次安装第三方 Tap 时，Homebrew 7+ 会提示 untrusted，先执行一次 `brew trust diduweiwu/tap` 即可；也支持在应用内直接「检查更新」。Windows / Linux 或偏好手动安装的用户，可前往 [GitHub Releases](https://github.com/diduweiwu/mcp-polit/releases/latest) 直接下载对应安装包。
 
 ## ✨ 功能一览
 
