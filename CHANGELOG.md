@@ -7,6 +7,10 @@
 - **GitHub Release / 应用内检查更新的更新日志**：CI 打包时自动提取最新段落作为 Release 正文与 latest.json 的 notes（见 `.github/workflows/build.yml` 与 `scripts/gen-updater-json.mjs`）
 - **设置 → 关于 → 「查看本次版本更新日志」**：CHANGELOG.md 随应用打包内置，离线可查
 
+## v0.2.15（2026-12-03）
+
+- 改进：Homebrew Tap 迁移至独立精简仓库 [diduweiwu/homebrew-tap](https://github.com/diduweiwu/homebrew-tap)——此前复用源码仓库作为 Tap，用户 brew tap 时会把完整源码与提交历史（约 17MB+）克隆到本机；现在仅克隆约 10KB 的纯 Cask 仓库。安装命令更新为 `brew install --cask diduweiwu/tap/mcpilot`，发版 CI 自动向该仓库推送新版本 Cask（主仓库 master 不再产生 Cask 提交）
+
 ## v0.2.14（2026-12-03）
 
 - 新增：新建 / 编辑 Server 时的 URL 与自定义请求头键名动态补全——聚合全项目已配置地址与请求头键名（当前项目优先、绝不回传请求头值），自动提炼公共路径前缀，支持前缀 / 子串 / 多关键字 / 子序列模糊匹配与命中高亮，↑↓ 键选择、回车填入、Esc 仅关闭补全不误关弹窗
