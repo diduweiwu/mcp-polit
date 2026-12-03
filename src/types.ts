@@ -111,6 +111,24 @@ export interface ServerConfig {
   active_env?: string | null;
 }
 
+/** 单条自动补全候选的后端聚合统计项（与 Rust SuggestionEntry 对应） */
+export interface SuggestionEntry {
+  /** 候选原文（服务地址 URL 或请求头名称） */
+  value: string;
+  /** 当前项目中出现次数（用于「当前项目优先」排序） */
+  project_count: number;
+  /** 全部项目中出现总次数（用于常用度排序） */
+  total_count: number;
+}
+
+/** Server 表单动态补全候选集（仅含地址与请求头名称，不含任何请求头值） */
+export interface ServerSuggestions {
+  /** 已有服务地址列表（去重，当前项目优先 → 频次降序 → 字典序） */
+  urls: SuggestionEntry[];
+  /** 已有请求头名称列表（大小写不敏感合并，排序规则同 urls） */
+  header_names: SuggestionEntry[];
+}
+
 /** 项目级环境：一组可被 Server 配置以 {{变量名}} 引用的变量（variables 为 JSON 对象字符串） */
 export interface Environment {
   /** 环境 ID（自增主键；整批保存后由后端重新生成，前端列表 key 请用 name） */

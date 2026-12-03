@@ -17,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 import { ChevronDown, Search, X } from "lucide-react";
 import type { ConnStatus } from "../types";
+import type { TextRange } from "../lib/tree";
 
 /**
  * 判断键盘事件是否处于输入法组合态（IME composing）。
@@ -119,11 +120,13 @@ export function Modal({
     }
   }, [open]);
 
-  /* Esc 关闭（escClose=false 时跳过，供嵌套弹窗的外层禁用） */
+  /* Esc 关闭（escClose=false 时跳过；子控件如补全下拉先消费 Esc 并 preventDefault 时不误关弹窗） */
   useEffect(() => {
     if (!open || !escClose) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") requestClose();
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) {
+        requestClose();
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -664,7 +667,9 @@ export function Tooltip({
             role="tooltip"
             ref={bubbleRef}
             style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 45 }}
-            className="anim-pop-in pointer-events-none w-max max-w-[320px] whitespace-pre-wrap rounded-md border border-line bg-panel px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink shadow-lg"
+            className={`${
+              side === "top" ? "anim-pop-up" : "anim-pop-in"
+            } pointer-events-none w-max max-w-[320px] whitespace-pre-wrap rounded-md border border-line bg-panel px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink shadow-lg`}
           >
             {content}
           </span>,
@@ -690,23 +695,177 @@ interface SearchSelectProps {
   options: SearchSelectOption[];
   /** 选中某个选项后的回调（value 为选项值） */
   onSelect: (value: string) => void;
-  /** 触发按钮宽度（px），下拉面板宽度取 max(width, 220)；默认 220 */
+  /** 触发按钮固定宽度（px）；未传且无 className 时默认 220，传 className 时随容器自适应 */
   width?: number;
   /** 面板对齐方向：靠窗口/栏右缘的触发器传 right，防止面板溢出；默认 left */
   align?: "left" | "right";
+  /** 面板首选弹出方向：bottom 向下（默认）/ top 向上（适合底部工具栏） */
+  side?: "bottom" | "top";
+  /** 外层容器附加类名（如弹性伸缩 min-w-0 flex-1） */
+  className?: string;
+  /** 触发按钮附加类名（如 h-8 对齐底部栏按钮高度） */
+  buttonClassName?: string;
+}
+
+/** 可搜索下拉面板在视口内的安全定位参数 */
+export interface SearchSelectPos {
+  /** 面板左上角 X 坐标（px，相对视口） */
+  left: number;
+  /** 面板宽度（px） */
+  width: number;
+  /** 向下展开时的顶部坐标（px，与 bottom 互斥） */
+  top?: number;
+  /** 向上展开时距视口底部的距离（px，与 top 互斥） */
+  bottom?: number;
+  /** 是否向上展开（用于切换对称入场动画） */
+  openUp: boolean;
+  /** 选项列表区域最大高度（px，避免面板溢出视口） */
+  listMaxHeight: number;
 }
 
 /**
- * 可搜索下拉选择器：替代原生 <select> 的项目风格下拉，支持关键字过滤。
+ * 计算可搜索下拉面板在视口内的安全定位：优先沿 side 指定方向弹出，
+ * 空间不足时自动翻转，并在视口左右边距内夹紧防裁切。
  *
- * 交互：点击触发按钮展开面板（顶部搜索框自动聚焦），输入即时过滤选项
- * （匹配 label/value，不区分大小写），点击选项回调并关闭；Esc / 点击
- * 外部关闭并清空过滤词。
+ * @param rect 触发按钮的视口边界矩形
+ * @param viewportWidth 当前视口宽度（px）
+ * @param viewportHeight 当前视口高度（px）
+ * @param side 首选弹出方向（bottom / top）
+ * @param align 水平对齐方式（left / right）
+ * @param minWidth 面板最小宽度（px，默认 220）
+ * @returns 可直接用于 fixed Portal 的定位与限高参数
+ * @throws 无
  *
- * 使用示例：
+ * @example
+ * ```ts
+ * const pos = computeSearchSelectPos(btn.getBoundingClientRect(), window.innerWidth, window.innerHeight, "top", "left");
+ * ```
+ */
+export function computeSearchSelectPos(
+  rect: Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width">,
+  viewportWidth: number,
+  viewportHeight: number,
+  side: "bottom" | "top",
+  align: "left" | "right",
+  minWidth = 220,
+): SearchSelectPos {
+  const margin = 8;
+  const gap = 4;
+  const searchHeaderH = 40;
+  const panelWidth = Math.min(Math.max(rect.width, minWidth), Math.max(160, viewportWidth - margin * 2));
+  const rawLeft = align === "right" ? rect.right - panelWidth : rect.left;
+  const left = Math.max(margin, Math.min(rawLeft, viewportWidth - panelWidth - margin));
+
+  const spaceBelow = viewportHeight - rect.bottom - gap - margin;
+  const spaceAbove = rect.top - gap - margin;
+  const preferUp = side === "top";
+  const openUp = preferUp
+    ? spaceAbove >= 140 || spaceAbove >= spaceBelow
+    : spaceBelow < 140 && spaceAbove > spaceBelow;
+
+  const avail = openUp ? spaceAbove : spaceBelow;
+  const listMaxHeight = Math.max(88, Math.min(220, avail - searchHeaderH));
+
+  return openUp
+    ? { left, width: panelWidth, bottom: viewportHeight - rect.top + gap, openUp: true, listMaxHeight }
+    : { left, width: panelWidth, top: rect.bottom + gap, openUp: false, listMaxHeight };
+}
+
+/** 可搜索下拉的 Portal 浮层内容（搜索输入框 + 滚动选项列表） */
+function SearchSelectPanel({
+  panelRef,
+  pos,
+  kw,
+  onKwChange,
+  filtered,
+  onSelect,
+  onClose,
+}: {
+  panelRef: React.RefObject<HTMLDivElement | null>;
+  pos: SearchSelectPos;
+  kw: string;
+  onKwChange: (v: string) => void;
+  filtered: SearchSelectOption[];
+  onSelect: (value: string) => void;
+  onClose: () => void;
+}) {
+  return createPortal(
+    <div
+      ref={panelRef}
+      className={`card fixed z-[60] overflow-hidden shadow-xl ${
+        pos.openUp ? "anim-pop-up" : "anim-pop-in"
+      }`}
+      style={{
+        left: pos.left,
+        width: pos.width,
+        ...(pos.top !== undefined ? { top: pos.top } : {}),
+        ...(pos.bottom !== undefined ? { bottom: pos.bottom } : {}),
+      }}
+    >
+      {/* 搜索框：打开即聚焦，直接输入即可过滤 */}
+      <div className="relative border-b border-line p-1.5">
+        <Search
+          size={12}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-inksoft"
+        />
+        <input
+          className="field h-6 !py-0 pl-7 text-[12px]"
+          autoFocus
+          placeholder="输入关键字过滤…"
+          value={kw}
+          onChange={(e) => onKwChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isImeComposing(e)) {
+              e.preventDefault();
+              onClose();
+            }
+          }}
+        />
+      </div>
+      {/* 选项列表 */}
+      <div className="overflow-y-auto py-1" style={{ maxHeight: pos.listMaxHeight }}>
+        {filtered.length === 0 ? (
+          <div className="px-3 py-2 text-[12px] text-inksoft">无匹配的选项</div>
+        ) : (
+          filtered.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              className="flex w-full items-center gap-2 truncate px-3 py-1.5 text-left font-mono text-[12px] text-ink hover:bg-hover"
+              title={o.label}
+              onClick={() => {
+                onSelect(o.value);
+                onClose();
+              }}
+            >
+              {o.label}
+            </button>
+          ))
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * 可搜索下拉选择器：替代原生 <select> 的项目风格下拉，支持关键字过滤与 Portal 定位。
+ *
+ * 交互：点击触发按钮通过 Portal 展开浮层（免疫父级 overflow-hidden 裁切），支持
+ * 向上/向下弹出与空间不足自动翻转；顶部搜索框自动聚焦，输入即时过滤选项
+ * （匹配 label/value，不区分大小写），点击选项回调并关闭；Esc / 点击外部关闭并清空过滤词。
+ *
+ * @param props 见 {@link SearchSelectProps}
+ * @returns 可搜索下拉选择器组件
+ * @throws 无
+ *
+ * @example
  * ```tsx
  * <SearchSelect
- *   placeholder="选择 Case 带入…"
+ *   placeholder="选择 Case…"
+ *   side="top"
+ *   className="min-w-0 flex-1 max-w-[200px]"
+ *   buttonClassName="h-8"
  *   options={[{ value: "a", label: "case-a" }]}
  *   onSelect={(v) => applyCase(v)}
  * />
@@ -716,19 +875,68 @@ export function SearchSelect({
   placeholder,
   options,
   onSelect,
-  width = 220,
+  width,
   align = "left",
+  side = "bottom",
+  className = "",
+  buttonClassName = "",
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
   /** 过滤关键字 */
   const [kw, setKw] = useState("");
-  const ref = useClickOutside<HTMLDivElement>(() => setOpen(false));
+  /** Portal 面板定位坐标 */
+  const [pos, setPos] = useState<SearchSelectPos | null>(null);
+  const triggerWrapRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   /** 关闭面板并清空过滤词（下次打开是完整列表） */
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
     setKw("");
-  };
+  }, []);
+
+  /** 按触发器当前坐标重算浮层位置 */
+  const reposition = useCallback(() => {
+    const el = triggerWrapRef.current;
+    if (!el) return;
+    setPos(
+      computeSearchSelectPos(
+        el.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+        side,
+        align,
+        Math.max(width ?? 220, 220),
+      ),
+    );
+  }, [side, align, width]);
+
+  /* 展开前同步定位，避免首帧闪烁 */
+  useLayoutEffect(() => {
+    if (open) reposition();
+  }, [open, reposition]);
+
+  /* 展开期间监听外部点击、窗口缩放与外部滚动（忽略面板自身内部滚动） */
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerWrapRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      close();
+    };
+    const onScroll = (e: Event) => {
+      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) return;
+      reposition();
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", reposition);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", reposition);
+    };
+  }, [open, close, reposition]);
 
   /** 按关键字过滤选项（匹配显示文本或值，不区分大小写） */
   const filtered = useMemo(() => {
@@ -739,15 +947,18 @@ export function SearchSelect({
     );
   }, [options, kw]);
 
+  /** 未传 className 且未显式指定 width 时保持原 220px 默认宽度；传了 className 时交由容器弹性布局 */
+  const resolvedWidth = width !== undefined ? width : className ? undefined : 220;
+
   return (
-    <div className="relative" ref={ref}>
+    <div className={`relative ${className}`} ref={triggerWrapRef}>
       {/* 触发按钮：复用 .field 外观（与原 <select> 视觉一致）+ 旋转箭头 */}
       <button
-        className="field flex h-7 items-center justify-between gap-1.5 !py-0 text-left text-[12px] disabled:cursor-default disabled:opacity-60"
-        style={{ width }}
+        type="button"
+        className={`field flex h-7 w-full items-center justify-between gap-1.5 !py-0 text-left text-[12px] disabled:cursor-default disabled:opacity-60 ${buttonClassName}`}
+        style={resolvedWidth !== undefined ? { width: resolvedWidth } : undefined}
         disabled={options.length === 0}
-        title={placeholder}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : setOpen(true))}
       >
         <span className="truncate text-inksoft">{placeholder}</span>
         <ChevronDown
@@ -756,54 +967,52 @@ export function SearchSelect({
         />
       </button>
 
-      {open && (
-        <div
-          className={`card anim-pop-in absolute top-full z-40 mt-1 overflow-hidden shadow-xl ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
-          style={{ width: Math.max(width, 220) }}
-        >
-          {/* 搜索框：打开即聚焦，直接输入即可过滤 */}
-          <div className="relative border-b border-line p-1.5">
-            <Search
-              size={12}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-inksoft"
-            />
-            <input
-              className="field h-6 !py-0 pl-7 text-[12px]"
-              autoFocus
-              placeholder="输入关键字过滤…"
-              value={kw}
-              onChange={(e) => setKw(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && !isImeComposing(e)) close(); // 输入法组合态的 Esc = 取消候选词，不关下拉
-              }}
-            />
-          </div>
-          {/* 选项列表 */}
-          <div className="max-h-[220px] overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <div className="px-3 py-2 text-[12px] text-inksoft">无匹配的选项</div>
-            ) : (
-              filtered.map((o) => (
-                <button
-                  key={o.value}
-                  className="flex w-full items-center gap-2 truncate px-3 py-1.5 text-left font-mono text-[12px] text-ink hover:bg-hover"
-                  title={o.label}
-                  onClick={() => {
-                    onSelect(o.value);
-                    close();
-                  }}
-                >
-                  {o.label}
-                </button>
-              ))
-            )}
-          </div>
-        </div>
+      {open && pos && (
+        <SearchSelectPanel
+          panelRef={panelRef}
+          pos={pos}
+          kw={kw}
+          onKwChange={setKw}
+          filtered={filtered}
+          onSelect={onSelect}
+          onClose={close}
+        />
       )}
     </div>
   );
+}
+
+/**
+ * 按区间高亮文本片段：命中区间加主色淡底与粗体，其余原样显示（用于搜索与动态补全）。
+ *
+ * @param props.text 原始文本
+ * @param props.ranges 升序无重叠的命中区间列表
+ * @returns 带高亮片段的 React 节点
+ * @throws 无
+ *
+ * @example
+ * ```tsx
+ * <HighlightedText text="X-API-Key" ranges={[{ start: 0, end: 1 }, { start: 2, end: 5 }]} />
+ * ```
+ */
+export function HighlightedText({ text, ranges }: { text: string; ranges: TextRange[] }) {
+  if (ranges.length === 0 || !text) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const r of ranges) {
+    if (r.start > cursor) parts.push(text.slice(cursor, r.start));
+    parts.push(
+      <span
+        key={r.start}
+        className="rounded-[3px] bg-primary/25 font-semibold text-primarystrong dark:bg-primary/30 dark:text-primary"
+      >
+        {text.slice(r.start, r.end)}
+      </span>,
+    );
+    cursor = r.end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
 }
 
 /** 自动增高文本框的高度上限（px，约 12 行；超出后内部滚动） */
@@ -821,6 +1030,8 @@ export interface GrowTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaEl
    * 开启后默认保持单行高度且禁止输入/粘贴换行符，但仍保留右下角 resize-y 手柄允许用户随时手动拖动高度。
    */
   singleLine?: boolean;
+  /** 可选外部 textarea DOM 引用（用于锚定悬浮补全菜单与设置光标位置，不影响既有调用方） */
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 /**
@@ -874,11 +1085,20 @@ function measureTextareaMinHeight(el: HTMLTextAreaElement, rows: number): number
 export function GrowTextarea({
   minRows,
   singleLine = false,
+  textareaRef,
   onKeyDown,
   onChange,
   ...props
 }: GrowTextareaProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  /** 同步内部 ref 与外部可选 textareaRef，保持组件内外均可访问 DOM 元素 */
+  const bindRef = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      ref.current = el;
+      if (textareaRef) textareaRef.current = el;
+    },
+    [textareaRef],
+  );
   const autoHeightRef = useRef<number | null>(null);
   const userHeightRef = useRef<number | null>(null);
   const effectiveMinRows = minRows ?? (singleLine ? 1 : GROW_TEXTAREA_DEFAULT_MIN_ROWS);
@@ -932,7 +1152,7 @@ export function GrowTextarea({
   return (
     <textarea
       {...props}
-      ref={ref}
+      ref={bindRef}
       rows={1}
       onKeyDown={handleKeyDown}
       onChange={handleChange}

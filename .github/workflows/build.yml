@@ -219,3 +219,49 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${GITHUB_REF_NAME}" latest.json --clobber
+
+  # 发版后自动同步本仓库的 Homebrew Cask（Casks/mcpilot.rb）。
+  #
+  # 复用当前仓库作为自定义 Homebrew Tap（方案：无需额外仓库与 PAT，直接用内置
+  # GITHUB_TOKEN 推回 master）。needs: build 保证 macOS universal dmg 已成功上传
+  # 到 Release 后才执行，下载真实 dmg 计算 SHA256，防止写入损坏或不存在的包版本。
+  update-homebrew:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出 master 分支
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 下载刚发布的 macOS universal dmg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          DMG="MCPilot_${VERSION}_universal.dmg"
+          mkdir -p /tmp/mcpilot-brew
+          gh release download "${GITHUB_REF_NAME}" --repo "$GITHUB_REPOSITORY" --pattern "$DMG" --dir /tmp/mcpilot-brew
+
+      - name: 更新 Casks/mcpilot.rb
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node scripts/gen-homebrew-cask.mjs \
+            --tag "${GITHUB_REF_NAME}" \
+            --dmg "/tmp/mcpilot-brew/MCPilot_${VERSION}_universal.dmg" \
+            -o Casks/mcpilot.rb
+
+      - name: 提交并推送更新后的 Cask 到 master
+        run: |
+          if git diff --quiet Casks/mcpilot.rb; then
+            echo "Casks/mcpilot.rb 无变更，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/mcpilot.rb
+          git commit -m "chore(homebrew): update mcpilot cask to ${GITHUB_REF_NAME}"
+          git pull --rebase origin master
+          git push origin master

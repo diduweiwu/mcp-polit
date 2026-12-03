@@ -41,6 +41,8 @@ const nodes = [
   { id: 4, project_id: 1, parent_id: null, node_type: "folder", name: "本地工具", sort_order: 1, created_at: "", updated_at: "" },
   { id: 5, project_id: 1, parent_id: 4, node_type: "server", name: "文件系统", sort_order: 0, created_at: "", updated_at: "" },
   { id: 6, project_id: 1, parent_id: 4, node_type: "server", name: "慢速服务", sort_order: 1, created_at: "", updated_at: "" },
+  { id: 7, project_id: 2, parent_id: null, node_type: "server", name: "订单网关", sort_order: 0, created_at: "", updated_at: "" },
+  { id: 8, project_id: 2, parent_id: null, node_type: "server", name: "用户网关", sort_order: 1, created_at: "", updated_at: "" },
 ];
 
 const configs: Record<number, unknown> = {
@@ -73,6 +75,20 @@ const configs: Record<number, unknown> = {
     timeout_ms: 30000, enabled: true,
     note: "演示连接中断：握手挂起 60 秒，可在「连接中」状态点击中断按钮提前取消",
     envs: null, active_env: null,
+  },
+  7: {
+    node_id: 7, transport_type: "streamable_http", command: null, args: null, env: null,
+    working_dir: null, url: "https://gateway.demo.local/mcp/v1/order",
+    headers: JSON.stringify({ Authorization: "Bearer demo-order", "X-Tenant-Id": "acme" }),
+    sensitive_headers: JSON.stringify(["Authorization"]),
+    timeout_ms: 30000, enabled: true, note: "项目二演示：共享网关前缀", envs: null, active_env: null,
+  },
+  8: {
+    node_id: 8, transport_type: "streamable_http", command: null, args: null, env: null,
+    working_dir: null, url: "https://gateway.demo.local/mcp/v1/user",
+    headers: JSON.stringify({ "X-Tenant-Id": "acme", "X-Request-Source": "mcpilot" }),
+    sensitive_headers: null,
+    timeout_ms: 30000, enabled: true, note: "项目二演示：共享网关前缀", envs: null, active_env: null,
   },
 };
 
@@ -194,6 +210,58 @@ function handle(cmd: string, args: Record<string, unknown> = {}): unknown {
     }
     case "migrate_legacy_envs": return [];
     case "get_server_config": return configs[args.nodeId as number] ?? { node_id: args.nodeId, transport_type: "streamable_http", command: "", args: "", env: "", working_dir: "", url: "", headers: "", sensitive_headers: "", timeout_ms: 30000, enabled: true, note: "" };
+    // Server 表单动态补全候选：聚合全项目已有 HTTP Server 的地址与请求头名称（不回传敏感值）
+    case "list_server_suggestions": {
+      const pid = (args.projectId as number | null | undefined) ?? null;
+      type Bucket = { project_count: number; total_count: number; variants: Map<string, [number, number]> };
+      const record = (map: Map<string, Bucket>, key: string, display: string, inProj: boolean) => {
+        const b = map.get(key) ?? { project_count: 0, total_count: 0, variants: new Map() };
+        b.total_count += 1;
+        if (inProj) b.project_count += 1;
+        const v = b.variants.get(display) ?? [0, 0];
+        b.variants.set(display, [v[0] + (inProj ? 1 : 0), v[1] + 1]);
+        map.set(key, b);
+      };
+      const finalize = (map: Map<string, Bucket>) =>
+        [...map.values()]
+          .map((b) => {
+            const [value] = [...b.variants.entries()].sort(
+              (a, c) => c[1][0] - a[1][0] || c[1][1] - a[1][1] || a[0].localeCompare(c[0]),
+            )[0];
+            return { value, project_count: b.project_count, total_count: b.total_count };
+          })
+          .sort(
+            (a, b) =>
+              Number(b.project_count > 0) - Number(a.project_count > 0) ||
+              b.project_count - a.project_count ||
+              b.total_count - a.total_count ||
+              a.value.toLowerCase().localeCompare(b.value.toLowerCase()),
+          );
+      const urlMap = new Map<string, Bucket>();
+      const headerMap = new Map<string, Bucket>();
+      for (const n of nodes) {
+        if (n.node_type !== "server") continue;
+        const c = configs[n.id] as { transport_type?: string; url?: string | null; headers?: string | null } | undefined;
+        if (!c || c.transport_type !== "streamable_http") continue;
+        const inProj = pid != null && n.project_id === pid;
+        const u = c.url?.trim();
+        if (u) record(urlMap, u, u, inProj);
+        if (c.headers?.trim()) {
+          try {
+            const obj = JSON.parse(c.headers) as Record<string, unknown>;
+            if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+              for (const k of Object.keys(obj)) {
+                const t = k.trim();
+                if (t) record(headerMap, t.toLowerCase(), t, inProj);
+              }
+            }
+          } catch {
+            /* 非法 JSON 容错跳过 */
+          }
+        }
+      }
+      return { urls: finalize(urlMap), header_names: finalize(headerMap) };
+    }
     // 节点自定义图标：写回 mock 节点（真实落盘在 SQLite tree_nodes.icon，reload 后带回）
     case "set_node_icon": {
       const n = nodes.find((x) => x.id === (args.id as number));

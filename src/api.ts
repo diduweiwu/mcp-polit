@@ -11,6 +11,7 @@ import type {
   Environment,
   Project,
   ServerConfig,
+  ServerSuggestions,
   SyncChangeEntry,
   SyncDirStatus,
   SyncDirResolve,
@@ -155,6 +156,19 @@ export const getServerConfig = (nodeId: number) =>
 /** 保存 Server 配置 */
 export const saveServerConfig = (config: ServerConfig) =>
   invoke<void>("save_server_config", { config });
+
+/**
+ * 聚合全部项目已有 Streamable HTTP Server 的服务地址与请求头名称，供表单动态补全使用。
+ * 当前项目的条目优先排在前面；请求头仅返回键名，不含敏感值。
+ *
+ * @param projectId 当前激活项目 ID（为 null 时按全局频次排序）
+ * @returns 去重排序后的候选集（urls 与 header_names）
+ *
+ * @example
+ * const suggestions = await api.listServerSuggestions(activeProjectId);
+ */
+export const listServerSuggestions = (projectId: number | null) =>
+  invoke<ServerSuggestions>("list_server_suggestions", { projectId });
 
 /** 测试连通性：用表单中的未保存配置握手 + 拉取工具列表，成功返回工具列表。
  *  与正式连接一致：projectId 用于按当前激活环境解析配置里的 {{变量名}} 引用 */

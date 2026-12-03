@@ -8,6 +8,23 @@
 
 > 🔒 **隐私承诺**：全部数据（项目 / 配置 / 请求头里的鉴权信息）只存在本机 SQLite，无遥测、无统计、无上报；除你主动配置的 MCP Server 地址与同步仓库外，不发起任何网络请求。
 
+## 📦 安装
+
+### macOS（Homebrew，推荐）
+
+```bash
+# 添加 Tap 并安装（Apple Silicon / Intel 通用包，安装后自动清理隔离属性可直接打开）
+brew tap diduweiwu/mcp-polit https://github.com/diduweiwu/mcp-polit.git
+# 若使用 Homebrew 7+ 提示 untrusted tap，先执行一次信任即可：
+# brew trust diduweiwu/mcp-polit
+brew install --cask mcpilot
+
+# 后续升级（也支持在应用内直接「检查更新」）
+brew upgrade --cask mcpilot
+```
+
+> Windows / Linux 或偏好手动安装的用户，可前往 [GitHub Releases](https://github.com/diduweiwu/mcp-polit/releases/latest) 直接下载对应安装包。
+
 ## ✨ 功能一览
 
 ### 🗂 项目与资源树

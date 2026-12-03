@@ -108,6 +108,26 @@ pub struct ServerConfig {
     pub active_env: Option<String>,
 }
 
+/// 单条自动补全候选的聚合统计项（用于 Server 表单动态补全）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SuggestionEntry {
+    /// 候选原文（服务地址 URL 或请求头名称）
+    pub value: String,
+    /// 当前项目中出现次数（用于「当前项目优先」排序）
+    pub project_count: usize,
+    /// 全部项目中出现总次数（用于常用度排序）
+    pub total_count: usize,
+}
+
+/// Server 表单动态补全候选集（仅含服务地址与请求头名称，绝不携带任何请求头值）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ServerSuggestions {
+    /// 已有服务地址列表（去重，按当前项目优先 → 使用频次降序 → 字典序排列）
+    pub urls: Vec<SuggestionEntry>,
+    /// 已有自定义请求头名称列表（按大小写不敏感合并去重，排序规则同 `urls`）
+    pub header_names: Vec<SuggestionEntry>,
+}
+
 /// 项目级环境：一组可在 Server 配置中以 `{{变量名}}` 引用的变量。
 ///
 /// 同一项目下可定义多套环境（如 dev / prod），同一时刻全局激活一套；

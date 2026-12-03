@@ -7,8 +7,9 @@ import { useEffect, useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { BookmarkPlus, Play, Table2, Braces, Loader2, SlidersHorizontal, PanelLeftClose } from "lucide-react";
+import { BookmarkPlus, Play, Table2, Braces, Loader2, SlidersHorizontal, PanelLeftClose, Info } from "lucide-react";
 import { useAppStore } from "../store";
+import type { ParamCase } from "../types";
 import { buildDefaults, pruneArgs, SchemaForm, type FormValue } from "./SchemaForm";
 import { EmptyState, isImeComposing, Modal, SearchSelect, Tooltip } from "./ui";
 
@@ -195,27 +196,6 @@ export function ParamPane() {
       <PaneHeader title={`参数 · ${tool.name}`} tool={tool} mode={mode} setMode={switchMode} onCollapse={collapseWithAnim} />
 
       <div key={selectedToolName ?? "empty"} className="anim-fade-in flex-1 overflow-y-auto p-3">
-        {/* 参数 Case 条：可搜索下拉一键带入（输入关键字过滤），「管理」打开弹窗查看/删除 */}
-        {myCases.length > 0 && (
-          <div className="mb-3 flex items-center gap-1.5">
-            <span className="shrink-0 text-[11px] text-inksoft/70">Case：</span>
-            <SearchSelect
-              placeholder="选择 Case 带入…"
-              options={myCases.map((c) => ({ value: c.name, label: c.name }))}
-              onSelect={(name) => {
-                const hit = myCases.find((c) => c.name === name);
-                if (hit) applyCase(hit.args);
-              }}
-            />
-            <button
-              className="btn-ghost h-7 shrink-0 gap-1 !px-2 text-[11.5px]"
-              title="查看全部 Case，可带入或删除"
-              onClick={() => setCaseMgrOpen(true)}
-            >
-              <SlidersHorizontal size={12} /> 管理
-            </button>
-          </div>
-        )}
         {mode === "form" ? (
           <SchemaForm
             schema={tool.input_schema}
@@ -260,68 +240,19 @@ export function ParamPane() {
         )}
       </div>
 
-      {/* 底部运行条：保存 Case + 运行 */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-t border-line px-3">
-        <span className="min-w-0 flex-1 truncate text-[12px] text-inksoft">
-          {running
-            ? "调用中…"
-            : namingCase
-              ? "输入 Case 名称后回车或点「保存」"
-              : "参数会自动保留，也可保存为 Case"}
-        </span>
-        {namingCase ? (
-          <div className="flex items-center gap-1.5">
-            <input
-              className="field h-8 !py-0.5"
-              style={{ width: 120 }}
-              autoFocus
-              placeholder="Case 名称"
-              value={caseName}
-              onChange={(e) => setCaseName(e.target.value)}
-              onKeyDown={(e) => {
-                if (isImeComposing(e)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
-                if (e.metaKey || e.ctrlKey) return; // ⌘Enter 留给容器级「快捷运行」，避免保存+运行同时触发
-                if (e.key === "Enter") commitCase();
-                if (e.key === "Escape") setNamingCase(false);
-              }}
-            />
-            <button
-              className="btn-ghost h-8 !px-2"
-              disabled={!caseName.trim()}
-              onClick={commitCase}
-            >
-              保存
-            </button>
-            <button
-              className="btn-ghost h-8 !px-2"
-              onClick={() => setNamingCase(false)}
-            >
-              取消
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <Tooltip content="把当前入参保存为 Case，下次一键带入">
-              <button
-                className="btn-ghost h-8 gap-1 !px-2"
-                onClick={() => setNamingCase(true)}
-              >
-                <BookmarkPlus size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip content={`运行（${IS_MAC ? "⌘" : "Ctrl+"}Enter）`}>
-              <button className="btn-primary h-8 gap-1.5" onClick={doRun} disabled={running}>
-                {running ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <Play size={14} />
-                )}
-                {running ? "运行中…" : "运行"}
-              </button>
-            </Tooltip>
-          </div>
-        )}
-      </div>
+      <ParamFooter
+        running={running}
+        cases={myCases}
+        namingCase={namingCase}
+        caseName={caseName}
+        onCaseNameChange={setCaseName}
+        onStartNaming={() => setNamingCase(true)}
+        onCancelNaming={() => setNamingCase(false)}
+        onCommitCase={commitCase}
+        onApplyCase={applyCase}
+        onOpenCaseMgr={() => setCaseMgrOpen(true)}
+        onRun={doRun}
+      />
 
       {/* Case 管理弹窗：查看该工具全部 Case，可带入或删除 */}
       <Modal
@@ -447,5 +378,217 @@ function ModeBtn({
       {icon}
       {children}
     </button>
+  );
+}
+
+/** 底部栏：保存 Case 命名输入条 */
+interface CaseNamingBarProps {
+  /** 当前输入的 Case 名称 */
+  caseName: string;
+  /** 修改名称回调 */
+  onCaseNameChange: (v: string) => void;
+  /** 确认保存回调 */
+  onCommit: () => void;
+  /** 取消命名回调 */
+  onCancel: () => void;
+}
+
+/**
+ * 保存 Case 时的底部命名输入条：左侧说明图标 + 自适应输入框 + 保存/取消按钮。
+ *
+ * @param props 见 {@link CaseNamingBarProps}
+ * @returns 命名态底部栏内容
+ * @throws 无
+ *
+ * @example
+ * ```tsx
+ * <CaseNamingBar
+ *   caseName={caseName}
+ *   onCaseNameChange={setCaseName}
+ *   onCommit={commitCase}
+ *   onCancel={() => setNamingCase(false)}
+ * />
+ * ```
+ */
+function CaseNamingBar({ caseName, onCaseNameChange, onCommit, onCancel }: CaseNamingBarProps) {
+  return (
+    <>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <Tooltip content="输入 Case 名称后回车或点「保存」" side="top">
+          <span
+            className="inline-flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-inksoft/75 transition-colors hover:bg-hover hover:text-ink"
+            aria-label="保存 Case 说明"
+          >
+            <Info size={14} />
+          </span>
+        </Tooltip>
+        <input
+          className="field h-8 min-w-0 flex-1 max-w-[220px] !py-0.5"
+          autoFocus
+          placeholder="Case 名称"
+          value={caseName}
+          onChange={(e) => onCaseNameChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (isImeComposing(e)) return; // 输入法候选确认/取消的回车与 Esc 不触发业务
+            if (e.metaKey || e.ctrlKey) return; // ⌘Enter 留给容器级「快捷运行」，避免保存+运行同时触发
+            if (e.key === "Enter") onCommit();
+            if (e.key === "Escape") onCancel();
+          }}
+        />
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          className="btn-ghost h-8 !px-2"
+          disabled={!caseName.trim()}
+          onClick={onCommit}
+        >
+          保存
+        </button>
+        <button type="button" className="btn-ghost h-8 !px-2" onClick={onCancel}>
+          取消
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** 参数栏底部运行条属性 */
+interface ParamFooterProps {
+  /** 工具是否正在调用中 */
+  running: boolean;
+  /** 当前工具已保存的参数 Case 列表 */
+  cases: ParamCase[];
+  /** 是否处于保存 Case 的命名输入态 */
+  namingCase: boolean;
+  /** 命名输入框文本 */
+  caseName: string;
+  /** 命名输入框变更回调 */
+  onCaseNameChange: (v: string) => void;
+  /** 进入保存 Case 命名态 */
+  onStartNaming: () => void;
+  /** 退出保存 Case 命名态 */
+  onCancelNaming: () => void;
+  /** 提交保存 Case */
+  onCommitCase: () => void;
+  /** 带入选中 Case 的参数快照 */
+  onApplyCase: (argsJson: string) => void;
+  /** 打开 Case 管理弹窗 */
+  onOpenCaseMgr: () => void;
+  /** 触发运行 */
+  onRun: () => void;
+}
+
+/**
+ * 参数栏底部运行条：左侧收敛说明图标（悬浮展示原描述文本）+ Case 列表下拉与管理入口，
+ * 右侧保留保存 Case 与运行按钮；使用 @container 在极窄栏宽下自动收起「管理」文字仅留图标。
+ *
+ * @param props 见 {@link ParamFooterProps}
+ * @returns 参数栏底部操作条
+ * @throws 无
+ *
+ * @example
+ * ```tsx
+ * <ParamFooter
+ *   running={false}
+ *   cases={myCases}
+ *   namingCase={false}
+ *   caseName=""
+ *   onCaseNameChange={setCaseName}
+ *   onStartNaming={() => setNamingCase(true)}
+ *   onCancelNaming={() => setNamingCase(false)}
+ *   onCommitCase={commitCase}
+ *   onApplyCase={applyCase}
+ *   onOpenCaseMgr={() => setCaseMgrOpen(true)}
+ *   onRun={doRun}
+ * />
+ * ```
+ */
+function ParamFooter({
+  running,
+  cases,
+  namingCase,
+  caseName,
+  onCaseNameChange,
+  onStartNaming,
+  onCancelNaming,
+  onCommitCase,
+  onApplyCase,
+  onOpenCaseMgr,
+  onRun,
+}: ParamFooterProps) {
+  return (
+    <div className="@container flex h-12 shrink-0 items-center justify-between gap-2 border-t border-line px-3">
+      {namingCase ? (
+        <CaseNamingBar
+          caseName={caseName}
+          onCaseNameChange={onCaseNameChange}
+          onCommit={onCommitCase}
+          onCancel={onCancelNaming}
+        />
+      ) : (
+        <>
+          {/* 左侧：说明图标（悬浮展示描述文本）+ 用例列表与管理入口 */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Tooltip
+              content={running ? "调用中…" : "参数会自动保留，也可保存为 Case"}
+              side="top"
+            >
+              <span
+                className="inline-flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-inksoft/75 transition-colors hover:bg-hover hover:text-ink"
+                aria-label="参数说明"
+              >
+                <Info size={14} />
+              </span>
+            </Tooltip>
+            {cases.length > 0 && (
+              <>
+                <SearchSelect
+                  placeholder="选择 Case…"
+                  side="top"
+                  className="min-w-0 flex-1 max-w-[200px]"
+                  buttonClassName="h-8"
+                  options={cases.map((c) => ({ value: c.name, label: c.name }))}
+                  onSelect={(name) => {
+                    const hit = cases.find((c) => c.name === name);
+                    if (hit) onApplyCase(hit.args);
+                  }}
+                />
+                <Tooltip content="查看全部 Case，可带入或删除" side="top">
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 shrink-0 gap-1 !px-2 text-[11.5px]"
+                    aria-label="管理 Case"
+                    onClick={onOpenCaseMgr}
+                  >
+                    <SlidersHorizontal size={12} />
+                    <span className="hidden @[320px]:inline">管理</span>
+                  </button>
+                </Tooltip>
+              </>
+            )}
+          </div>
+          {/* 右侧：保存 Case + 运行 */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Tooltip content="把当前入参保存为 Case，下次一键带入" side="top" align="end">
+              <button
+                type="button"
+                className="btn-ghost h-8 gap-1 !px-2"
+                aria-label="保存为 Case"
+                onClick={onStartNaming}
+              >
+                <BookmarkPlus size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip content={`运行（${IS_MAC ? "⌘" : "Ctrl+"}Enter）`} side="top" align="end">
+              <button type="button" className="btn-primary h-8 gap-1.5" onClick={onRun} disabled={running}>
+                {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                {running ? "运行中…" : "运行"}
+              </button>
+            </Tooltip>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

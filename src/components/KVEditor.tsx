@@ -9,6 +9,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { GrowTextarea, isImeComposing } from "./ui";
+import { AutocompleteTextarea } from "./AutocompleteTextarea";
+import type { AutocompleteCandidate } from "../lib/autocomplete";
 import { copyText } from "../lib/clipboard";
 
 /** 键值对编辑器属性 */
@@ -36,6 +38,8 @@ interface KVProps {
   /** 是否强制使用单行模式编辑值（默认 false：明文态用自动增高文本框 GrowTextarea）。
    *  适用于 HTTP 请求头等不允许换行的单行值场景，开启后明文态单行起步不自动撑高、禁换行，但仍支持拖动高度 */
   singleLineValue?: boolean;
+  /** 键名输入框的动态补全候选（可选；传入时键名框启用模糊匹配下拉，如自定义请求头名称；不传则保持普通输入） */
+  keySuggestions?: AutocompleteCandidate[];
 }
 
 /**
@@ -89,6 +93,7 @@ export function KVEditor({
   onSensitiveKeysChange,
   availableVars,
   singleLineValue = false,
+  keySuggestions,
 }: KVProps) {
   /** 从 JSON 解析出键值行（非法 JSON 时显示为空，合法性由父级提交校验提示） */
   const parsed: Array<[string, string]> = useMemo(() => {
@@ -306,27 +311,56 @@ export function KVEditor({
                 e.preventDefault();
                 applySuggest(suggestCandidates[suggestIdx]);
               } else if (e.key === "Escape") {
+                e.preventDefault();
                 setSuggest(null);
               }
             },
           };
+          /** 统一更新某行键名，并同步敏感标记归属（手动输入与补全选中共用） */
+          const updateKey = (newK: string) => {
+            const next = [...rows];
+            next[i] = [newK, v];
+            setRows(next);
+            renameInSensitive(k, newK);
+          };
+          /** 当前行键名补全候选：排除其他行已填写的键名（不区分大小写），避免诱导重名错误 */
+          const rowKeyCandidates = keySuggestions?.length
+            ? (() => {
+                const usedByOthers = new Set(
+                  rows
+                    .filter((_, idx) => idx !== i)
+                    .map(([rk]) => rk.trim().toLowerCase())
+                    .filter(Boolean),
+                );
+                return keySuggestions.filter(
+                  (c) => !usedByOthers.has(c.value.trim().toLowerCase()),
+                );
+              })()
+            : null;
+          const keyFieldCls = `field min-w-0 flex-1 font-mono !py-1 ${
+            dupKeys?.includes(k.trim()) ? "!border-err/60" : ""
+          }`;
           return (
             <div key={i} className="flex items-start gap-1.5">
-              <GrowTextarea
-                singleLine
-                className={`field min-w-0 flex-1 font-mono !py-1 ${
-                  dupKeys?.includes(k.trim()) ? "!border-err/60" : ""
-                }`}
-                placeholder={keyPlaceholder}
-                value={k}
-                onChange={(e) => {
-                  const newK = e.target.value;
-                  const next = [...rows];
-                  next[i] = [newK, v];
-                  setRows(next);
-                  renameInSensitive(k, newK);
-                }}
-              />
+              {rowKeyCandidates ? (
+                <AutocompleteTextarea
+                  singleLine
+                  className={keyFieldCls}
+                  placeholder={keyPlaceholder}
+                  value={k}
+                  onValueChange={updateKey}
+                  candidates={rowKeyCandidates}
+                  minDropdownWidth={220}
+                />
+              ) : (
+                <GrowTextarea
+                  singleLine
+                  className={keyFieldCls}
+                  placeholder={keyPlaceholder}
+                  value={k}
+                  onChange={(e) => updateKey(e.target.value)}
+                />
+              )}
               {/* 值输入框：relative 容器承载 {{变量}} 补全下拉。
                   打码行用密码 input（textarea 无法打码）；单行模式用 GrowTextarea singleLine（不自动撑高、禁换行、可拖动高度）；其余自动增高 */}
               <span className="relative flex min-w-0 flex-1">

@@ -6,6 +6,7 @@
 //! - 所有读写均使用 prepared statement（防 SQL 注入）。
 //! - `tree_nodes` 采用扁平表 + `parent_id` 表达任意层级，树结构由前端组装。
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -14,7 +15,7 @@ use rusqlite::Connection;
 use crate::error::{AppError, CmdResult};
 use crate::models::{
     CallResult, Environment, HistoryRecord, LegacyEnvsMergeReport, NodeType, Project, ServerConfig,
-    TreeNode, TransportType,
+    ServerSuggestions, SuggestionEntry, TransportType, TreeNode,
 };
 
 /// 数据库访问句柄：内部包一把互斥锁，保证多线程串行访问 SQLite。
@@ -718,6 +719,159 @@ pub fn upsert_server_config(conn: &Connection, cfg: &ServerConfig) -> CmdResult<
         ],
     )?;
     Ok(())
+}
+
+/// 单条候选的聚合桶：记录项目内/全局计数及各原始大小写变体的频次，
+/// 用于请求头名称大小写合并时挑选最常用的展示写法。
+#[derive(Default)]
+struct SuggestionBucket {
+    project_count: usize,
+    total_count: usize,
+    /// 各展示写法 -> (当前项目命中数, 全局命中数)
+    variants: HashMap<String, (usize, usize)>,
+}
+
+/// 向聚合桶记录一次候选命中。
+///
+/// # 参数
+///
+/// - `buckets`: 候选映射表（键为归一化去重键）。
+/// - `key`: 去重键（URL 用原文；请求头名用小写）。
+/// - `display`: 原始展示文本。
+/// - `in_project`: 该条记录是否属于当前激活项目。
+///
+/// # 使用示例
+///
+/// ```text
+/// record_suggestion(&mut buckets, "authorization".into(), "Authorization".into(), true);
+/// ```
+fn record_suggestion(
+    buckets: &mut HashMap<String, SuggestionBucket>,
+    key: String,
+    display: String,
+    in_project: bool,
+) {
+    let bucket = buckets.entry(key).or_default();
+    bucket.total_count += 1;
+    if in_project {
+        bucket.project_count += 1;
+    }
+    let entry = bucket.variants.entry(display).or_insert((0, 0));
+    if in_project {
+        entry.0 += 1;
+    }
+    entry.1 += 1;
+}
+
+/// 把聚合桶收敛为有序的 [`SuggestionEntry`] 列表。
+///
+/// 排序规则：当前项目出现过优先 → 当前项目出现次数降序 → 全局出现次数降序 → 字典序升序；
+/// 同一请求头存在多种大小写写法时，选用当前项目频次最高（次选全局频次最高、字典序最前）的写法。
+fn finalize_suggestions(buckets: HashMap<String, SuggestionBucket>) -> Vec<SuggestionEntry> {
+    let mut list: Vec<SuggestionEntry> = buckets
+        .into_values()
+        .filter_map(|b| {
+            let value = b
+                .variants
+                .into_iter()
+                .max_by(|(ka, (pa, ta)), (kb, (pb, tb))| {
+                    pa.cmp(pb).then_with(|| ta.cmp(tb)).then_with(|| kb.cmp(ka))
+                })?
+                .0;
+            Some(SuggestionEntry {
+                value,
+                project_count: b.project_count,
+                total_count: b.total_count,
+            })
+        })
+        .collect();
+
+    list.sort_by(|a, b| {
+        (b.project_count > 0)
+            .cmp(&(a.project_count > 0))
+            .then_with(|| b.project_count.cmp(&a.project_count))
+            .then_with(|| b.total_count.cmp(&a.total_count))
+            .then_with(|| a.value.to_ascii_lowercase().cmp(&b.value.to_ascii_lowercase()))
+            .then_with(|| a.value.cmp(&b.value))
+    });
+    list
+}
+
+/// 从 `server_configs.headers` JSON 对象字符串中安全提取请求头名称列表（仅键名，绝不读取值）。
+///
+/// 非法 JSON 或非对象结构容错返回空列表，不阻断补全聚合。
+fn extract_header_names(raw: &str) -> Vec<String> {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    map.keys()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect()
+}
+
+/// 聚合全部项目已有 Streamable HTTP Server 的服务地址与请求头名称，供表单动态补全使用。
+///
+/// - 数据范围：全部项目（`current_project_id` 对应项目的条目通过 `project_count` 标记并排在前面）。
+/// - 安全隔离：请求头仅解析并回传键名，请求头值不离开数据库进程。
+///
+/// # 参数
+///
+/// - `conn`: SQLite 连接。
+/// - `current_project_id`: 当前激活项目 ID；`None` 时仅按全局频次排序。
+///
+/// # 返回
+///
+/// 去重排序后的 [`ServerSuggestions`]。
+///
+/// # 异常
+///
+/// SQLite 查询失败时返回 [`AppError`]。
+///
+/// # 使用示例
+///
+/// ```text
+/// let suggestions = db::list_server_suggestions(&conn, Some(project_id))?;
+/// ```
+pub fn list_server_suggestions(
+    conn: &Connection,
+    current_project_id: Option<i64>,
+) -> CmdResult<ServerSuggestions> {
+    let mut stmt = conn.prepare(
+        "SELECT t.project_id, s.url, s.headers
+         FROM server_configs s
+         INNER JOIN tree_nodes t ON t.id = s.node_id
+         WHERE t.node_type = 'server' AND s.transport_type = 'streamable_http'",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, Option<String>>(1)?,
+            row.get::<_, Option<String>>(2)?,
+        ))
+    })?;
+
+    let mut url_buckets: HashMap<String, SuggestionBucket> = HashMap::new();
+    let mut header_buckets: HashMap<String, SuggestionBucket> = HashMap::new();
+
+    for row in rows {
+        let (project_id, url, headers) = row?;
+        let in_project = current_project_id == Some(project_id);
+        if let Some(u) = url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            record_suggestion(&mut url_buckets, u.to_string(), u.to_string(), in_project);
+        }
+        if let Some(raw_headers) = headers.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            for name in extract_header_names(raw_headers) {
+                let norm = name.to_ascii_lowercase();
+                record_suggestion(&mut header_buckets, norm, name, in_project);
+            }
+        }
+    }
+
+    Ok(ServerSuggestions {
+        urls: finalize_suggestions(url_buckets),
+        header_names: finalize_suggestions(header_buckets),
+    })
 }
 
 /* ---------- 应用设置 ---------- */
@@ -1578,5 +1732,124 @@ mod tests {
         let all = list_history(&conn, 10, 0).unwrap();
         let bare_row = all.iter().find(|r| r.result.request_headers.is_none()).unwrap();
         assert!(bare_row.result.sensitive_headers.is_none());
+    }
+
+    /// Server 动态补全聚合：验证当前项目优先、跨项目汇总、请求头大小写合并、
+    /// 忽略 stdio 节点、非法 JSON 容错，以及请求头敏感值绝不出现在结果中。
+    #[test]
+    fn server_suggestions_聚合排序与敏感隔离() {
+        let conn = mem_db();
+        let p1 = create_project(&conn, "项目一", None).unwrap();
+        let p2 = create_project(&conn, "项目二", None).unwrap();
+
+        let make_http = |pid: i64, name: &str, url: &str, headers: Option<&str>| {
+            let n = create_node(&conn, pid, None, NodeType::Server, name).unwrap();
+            upsert_server_config(
+                &conn,
+                &ServerConfig {
+                    node_id: n.id,
+                    transport_type: TransportType::StreamableHttp,
+                    command: None,
+                    args: None,
+                    env: None,
+                    working_dir: None,
+                    url: Some(url.into()),
+                    headers: headers.map(str::to_string),
+                    sensitive_headers: None,
+                    timeout_ms: 30_000,
+                    enabled: true,
+                    note: None,
+                    envs: None,
+                    active_env: None,
+                },
+            )
+            .unwrap();
+        };
+
+        // 项目一：2 个 HTTP（共用前缀）+ 1 个带非法 headers JSON + 1 个 stdio（应被忽略）
+        make_http(
+            p1.id,
+            "订单服务",
+            "https://gw.corp.com/mcp/order",
+            Some(r#"{"Authorization":"Bearer secret-order","X-Tenant-Id":"t1"}"#),
+        );
+        make_http(
+            p1.id,
+            "用户服务",
+            "https://gw.corp.com/mcp/user",
+            Some(r#"{"Authorization":"Bearer secret-user"}"#),
+        );
+        make_http(p1.id, "异常头", "  https://gw.corp.com/mcp/order  ", Some("not-json"));
+        let stdio = create_node(&conn, p1.id, None, NodeType::Server, "本地工具").unwrap();
+        upsert_server_config(
+            &conn,
+            &ServerConfig {
+                node_id: stdio.id,
+                transport_type: TransportType::Stdio,
+                command: Some("npx".into()),
+                args: None,
+                env: None,
+                working_dir: None,
+                url: Some("https://should-not-appear.example.com/mcp".into()),
+                headers: Some(r#"{"X-Stdio-Only":"v"}"#.into()),
+                sensitive_headers: None,
+                timeout_ms: 30_000,
+                enabled: true,
+                note: None,
+                envs: None,
+                active_env: None,
+            },
+        )
+        .unwrap();
+
+        // 项目二：authorization 小写变体 + 独有地址与请求头（频次高但属于其他项目）
+        make_http(
+            p2.id,
+            "跨项目A",
+            "https://other.example.com/v1/a",
+            Some(r#"{"authorization":"Bearer secret-p2","X-Api-Key":"k1"}"#),
+        );
+        make_http(
+            p2.id,
+            "跨项目B",
+            "https://other.example.com/v1/a",
+            Some(r#"{"X-Api-Key":"k2"}"#),
+        );
+        make_http(
+            p2.id,
+            "跨项目C",
+            "https://other.example.com/v1/a",
+            Some(r#"{"X-Api-Key":"k3"}"#),
+        );
+
+        let got = list_server_suggestions(&conn, Some(p1.id)).unwrap();
+
+        // URL：当前项目排在最前（order 2次 > user 1次），随后才是其他项目（即使出现 3 次）；stdio 被排除
+        let url_vals: Vec<&str> = got.urls.iter().map(|u| u.value.as_str()).collect();
+        assert_eq!(
+            url_vals,
+            vec![
+                "https://gw.corp.com/mcp/order",
+                "https://gw.corp.com/mcp/user",
+                "https://other.example.com/v1/a",
+            ]
+        );
+        assert_eq!(got.urls[0].project_count, 2);
+        assert_eq!(got.urls[2].project_count, 0);
+        assert_eq!(got.urls[2].total_count, 3);
+
+        // 请求头名称：Authorization 与 authorization 合并，采用当前项目常用写法 "Authorization"
+        let header_vals: Vec<&str> = got.header_names.iter().map(|h| h.value.as_str()).collect();
+        assert_eq!(header_vals, vec!["Authorization", "X-Tenant-Id", "X-Api-Key"]);
+        assert_eq!(got.header_names[0].project_count, 2);
+        assert_eq!(got.header_names[0].total_count, 3);
+        assert_eq!(got.header_names[2].project_count, 0);
+        assert_eq!(got.header_names[2].total_count, 3);
+
+        // 安全检查：序列化结果绝不含任何敏感值
+        let json = serde_json::to_string(&got).unwrap();
+        assert!(!json.contains("secret-order"));
+        assert!(!json.contains("secret-p2"));
+        assert!(!json.contains("X-Stdio-Only"));
     }
 }

@@ -10,8 +10,8 @@ use crate::db::Db;
 use crate::error::CmdResult;
 use crate::mcp_manager::McpManager;
 use crate::models::{
-    CallResult, Environment, HistoryRecord, LogEntry, NodeType, Project, ServerConfig, ToolInfo,
-    TreeNode,
+    CallResult, Environment, HistoryRecord, LogEntry, NodeType, Project, ServerConfig,
+    ServerSuggestions, ToolInfo, TreeNode,
 };
 
 /* ---------- 项目 ---------- */
@@ -321,6 +321,26 @@ pub async fn delete_node(app: AppHandle, db: State<'_, Db>, id: i64) -> CmdResul
 pub fn get_server_config(db: State<'_, Db>, node_id: i64) -> CmdResult<ServerConfig> {
     let conn = db.0.lock().unwrap();
     crate::db::get_server_config(&conn, node_id)
+}
+
+/// 聚合已有 HTTP Server 的服务地址与请求头名称，供新建/编辑 Server 表单动态补全使用。
+///
+/// 全项目扫描，`project_id` 对应当前项目的条目优先排在前面；请求头仅返回键名，不回传敏感值。
+///
+/// # 参数
+///
+/// - `project_id`: 当前激活项目 ID（可选）。
+///
+/// # 返回
+///
+/// 去重排序后的 [`ServerSuggestions`]。
+#[tauri::command]
+pub fn list_server_suggestions(
+    db: State<'_, Db>,
+    project_id: Option<i64>,
+) -> CmdResult<ServerSuggestions> {
+    let conn = db.0.lock().unwrap();
+    crate::db::list_server_suggestions(&conn, project_id)
 }
 
 /// 保存 Server 配置。

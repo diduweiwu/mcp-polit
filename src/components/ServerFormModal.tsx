@@ -6,10 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import * as api from "../api";
 import { activeEnvName, useAppStore, scheduleSyncExport } from "../store";
-import type { ServerConfig } from "../types";
+import type { ServerConfig, ServerSuggestions } from "../types";
+import { buildHeaderCandidates, buildUrlCandidates } from "../lib/autocomplete";
 import { siblingNameConflict } from "../lib/tree";
 import { parseSensitiveKeys, stringifySensitiveKeys } from "../lib/sensitive";
 import { GrowTextarea, isImeComposing, Modal } from "./ui";
+import { AutocompleteTextarea } from "./AutocompleteTextarea";
 import { KVEditor } from "./KVEditor";
 
 /** 空/新建时的默认配置 */
@@ -41,9 +43,19 @@ interface Props {
 
 /** Server 表单弹窗 */
 export function ServerFormModal({ parentId, onClose }: Props) {
-  const { nodes, selectedNodeId, renameNode, reloadNodes, selectNode } =
+  const { nodes, selectedNodeId, activeProjectId, renameNode, reloadNodes, selectNode } =
     useAppStore();
   const environments = useAppStore((s) => s.environments);
+  /** 全部项目已有 HTTP Server 的地址与请求头名称候选（当前项目优先，用于动态模糊补全） */
+  const [suggestions, setSuggestions] = useState<ServerSuggestions>({
+    urls: [],
+    header_names: [],
+  });
+  const urlCandidates = useMemo(() => buildUrlCandidates(suggestions.urls), [suggestions.urls]);
+  const headerCandidates = useMemo(
+    () => buildHeaderCandidates(suggestions.header_names),
+    [suggestions.header_names],
+  );
   /** 当前激活的全局环境名（顶栏切换；空串 = 未选择环境） */
   const envName = useAppStore((s) => activeEnvName(s));
   /** 该环境的变量名列表（env/headers 值里 {{}} 引用提示条用） */
@@ -104,6 +116,20 @@ export function ServerFormModal({ parentId, onClose }: Props) {
       .then((c) => setCfg(c))
       .finally(() => setLoaded(true));
   }, [editNode]);
+
+  // 弹窗打开时拉取全项目已有 HTTP Server 的地址与请求头名称候选（失败静默降级，不阻塞表单）
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listServerSuggestions(activeProjectId)
+      .then((res) => {
+        if (!cancelled) setSuggestions(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId]);
 
   const ready = !editNode || loaded;
 
@@ -390,12 +416,13 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                   服务地址 URL
                   <span className="ml-0.5 text-err" title="必填">*</span>
                 </label>
-                <GrowTextarea
+                <AutocompleteTextarea
                   className="field font-mono"
                   minRows={1} // 单行起步与表单其余输入框对齐；带 token 的超长 URL 粘贴后自动折行展示
                   placeholder="http://127.0.0.1:3000/mcp"
                   value={cfg.url ?? ""}
-                  onChange={(e) => patch({ url: e.target.value })}
+                  onValueChange={(v) => patch({ url: v })}
+                  candidates={urlCandidates}
                 />
               </div>
               <KVEditor
@@ -413,6 +440,7 @@ export function ServerFormModal({ parentId, onClose }: Props) {
                 }
                 availableVars={availableVars}
                 singleLineValue
+                keySuggestions={headerCandidates}
               />
             </div>
           )}
