@@ -54,7 +54,7 @@ export function applyAccentColor(color: string | undefined) {
 export const THEME_MODE_OPTIONS: Array<{ key: ThemeMode; label: string }> = [
   { key: "light", label: "亮色" },
   { key: "dark", label: "暗色" },
-  { key: "system", label: "跟随系统" },
+  { key: "system", label: "系统" },
 ];
 
 /** 明暗模式对应的图标名（UI 层映射 lucide 图标用） */

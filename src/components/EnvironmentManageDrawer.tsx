@@ -1,18 +1,21 @@
 /**
- * 项目级环境管理弹窗（Apifox / Postman 式布局）：
+ * 项目级环境管理抽屉（第二层，Apifox / Postman 式布局）：
  *
  * - 左栏：环境列表（点击选中、hover 出重命名/删除、底部「+ 新建环境」内联输入，
  *   当前激活环境带绿点标识）；
- * - 右栏：当前环境的变量表格（KVEditor）+ 精简说明。
+ * - 右栏：当前环境的变量表格（KVEditor）+ 精简说明；底部操作行（提示 + 取消/保存）。
  *
  * 环境变量集中在这里定义与修改；Server 配置表单不编辑环境值，只在值里以
  * {{变量名}} 引用（连接时按顶栏切换的全局环境插值替换）——Server 编辑与
  * 环境变量编辑完全解耦，互不影响。
+ *
+ * 由环境中心抽屉（EnvironmentCenterDrawer）作为第二层打开：列表抽屉在上层
+ * 打开期间传 escClose=false，本层关闭后列表层恢复响应 Esc。
  */
 import { useEffect, useState } from "react";
 import { Check, Pencil, Plus, X } from "lucide-react";
 import { activeEnvName, useAppStore } from "../store";
-import { ConfirmDialog, isImeComposing, Modal } from "./ui";
+import { ConfirmDialog, Drawer, isImeComposing } from "./ui";
 import { KVEditor } from "./KVEditor";
 
 /** 环境草稿（编辑期形态；id / 排序由后端整批保存时生成，环境名即身份） */
@@ -23,15 +26,16 @@ interface EnvDraft {
   variables: string;
 }
 
-/** 环境管理弹窗属性 */
+/** 环境管理抽屉属性 */
 interface Props {
   /** 是否打开（关闭时丢弃未保存草稿） */
   open: boolean;
+  /** 关闭回调（保存成功 / 取消 / Esc / 遮罩；回到环境中心的列表层） */
   onClose: () => void;
 }
 
-/** 项目级环境管理弹窗 */
-export function EnvironmentManageModal({ open, onClose }: Props) {
+/** 项目级环境管理抽屉 */
+export function EnvironmentManageDrawer({ open, onClose }: Props) {
   const environments = useAppStore((s) => s.environments);
   const saveEnvironments = useAppStore((s) => s.saveEnvironments);
   const switchActiveEnv = useAppStore((s) => s.switchActiveEnv);
@@ -156,12 +160,15 @@ export function EnvironmentManageModal({ open, onClose }: Props) {
 
   return (
     <>
-      <Modal
+      <Drawer
         open={open}
         title="环境变量管理"
         onClose={onClose}
         width={860}
         height={540}
+        layer={2}
+        /* 删除确认框打开期间禁用本层 Esc：按 Esc 只关最上层（确认框自身是 Modal） */
+        escClose={deleteTarget == null}
         footer={
           <>
             <p className="mr-auto text-[11px] leading-relaxed text-inksoft/80">
@@ -235,7 +242,6 @@ export function EnvironmentManageModal({ open, onClose }: Props) {
                           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                             currentActive === e.name ? "bg-ok" : "bg-transparent"
                           }`}
-                          title={currentActive === e.name ? "当前激活环境（连接时使用）" : undefined}
                         />
                         <span className="min-w-0 flex-1 truncate">{e.name}</span>
                       </button>
@@ -372,9 +378,9 @@ export function EnvironmentManageModal({ open, onClose }: Props) {
             )}
           </div>
         </div>
-      </Modal>
+      </Drawer>
 
-      {/* 删除环境二次确认 */}
+      {/* 删除环境二次确认（Modal z-50 高于抽屉，正常盖住本层） */}
       <ConfirmDialog
         open={deleteTarget != null}
         title="删除环境"

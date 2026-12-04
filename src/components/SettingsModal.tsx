@@ -1,6 +1,6 @@
 /**
- * 设置弹窗：左侧竖排 tab 导航 + 右侧内容区——外观（明暗三态、主题色）、
- * 调用（全局调用超时）、关于（版本信息 + 在线更新）。
+ * 设置弹窗：左侧竖排 tab 导航 + 右侧内容区——外观（明暗三态、主题色、
+ * 资源树斑马纹）、调用（全局调用超时）、关于（版本信息 + 在线更新）。
  * 弹窗固定高度（Modal height），切 tab 时尺寸不跳变，内容超长由右侧区域内部滚动。
  */
 import { useEffect, useState } from "react";
@@ -92,9 +92,10 @@ export function SettingsModal({ open, onClose }: Props) {
   );
 }
 
-/** 外观 tab：明暗三态切换 + 主题色选择 */
+/** 外观 tab：明暗三态切换 + 主题色选择 + 资源树斑马纹开关 */
 function AppearanceSection() {
-  const { themeMode, setThemeMode, accentColor, setAccentColor } = useAppStore();
+  const { themeMode, setThemeMode, accentColor, setAccentColor, treeZebra, setTreeZebra } =
+    useAppStore();
 
   return (
     <section className="anim-fade-in">
@@ -139,7 +140,53 @@ function AppearanceSection() {
       <p className="text-[11.5px] leading-relaxed text-inksoft/70">
         主题色会影响按钮、选中高亮与悬浮反馈等强调色；悬浮反馈为所选颜色的淡色底，明暗两种模式下都已按可读性调校。
       </p>
+
+      <label className="label mt-4">资源树</label>
+      {/* 斑马纹开关行：整行可点击切换（role=switch 供辅助技术识别状态） */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={treeZebra}
+        onClick={() => void setTreeZebra(!treeZebra)}
+        className="mb-1 flex w-full cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2.5 text-left transition-colors hover:bg-hover"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12.5px] text-ink">目录斑马纹</span>
+          <span className="mt-0.5 block text-[11.5px] leading-relaxed text-inksoft/70">
+            目录条目按可见顺序隔行显示淡色底纹，展开收起后自动重新编排。
+          </span>
+        </span>
+        <ToggleSwitch on={treeZebra} />
+      </button>
     </section>
+  );
+}
+
+/**
+ * 开关滑块（小型 switch 的视觉部分，跟随所在行的点击切换）：
+ * on 时轨道涂主题色、滑块右移；off 时轨道用分隔线色、滑块居左。
+ *
+ * @param on 是否处于开启态
+ *
+ * @example
+ * <button role="switch" aria-checked={on} onClick={toggle}>
+ *   <ToggleSwitch on={on} />
+ * </button>
+ */
+function ToggleSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+        on ? "bg-primary" : "bg-line"
+      }`}
+    >
+      {/* 滑块：14px 圆点，开态左缘 32-14-2=16px、关态 2px，各留 2px 内边距 */}
+      <span
+        className={`absolute h-[14px] w-[14px] rounded-full bg-panel shadow-sm transition-transform duration-150 ${
+          on ? "translate-x-[16px]" : "translate-x-[2px]"
+        }`}
+      />
+    </span>
   );
 }
 

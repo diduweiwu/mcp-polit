@@ -483,10 +483,13 @@ export function Dropdown({
   trigger,
   children,
   align = "left",
+  panelClassName = "min-w-[96px]",
 }: {
   trigger: (open: boolean, toggle: () => void) => ReactNode;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
+  /** 面板附加类名（默认 min-w-[96px]：面板基本贴住菜单内容，只保留菜单项自身内边距；需要更宽的面板传 w-xxx 覆盖） */
+  panelClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useClickOutside<HTMLDivElement>(() => setOpen(false));
@@ -495,7 +498,7 @@ export function Dropdown({
       {trigger(open, () => setOpen((v) => !v))}
       {open && (
         <div
-          className={`card anim-pop-in absolute top-full z-40 mt-1 min-w-[180px] overflow-hidden py-1 shadow-xl ${
+          className={`card anim-pop-in absolute top-full z-40 mt-1 overflow-hidden py-1 shadow-xl ${panelClassName} ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >
@@ -676,6 +679,151 @@ export function Tooltip({
           document.body,
         )}
     </span>
+  );
+}
+
+/** 抽屉属性 */
+interface DrawerProps {
+  /** 是否打开（受控；同一实例关闭再打开可保留内部搜索词 / 页码等状态） */
+  open: boolean;
+  /** 头部标题（面板顶栏，左侧显示） */
+  title: React.ReactNode;
+  /** 关闭回调（Esc / 点击遮罩 / 点头部 × 触发；先播退出动画再回调卸载） */
+  onClose: () => void;
+  children: React.ReactNode;
+  /** 底部按钮区（保存 / 取消等操作行；不传则无底栏） */
+  footer?: React.ReactNode;
+  /** 面板宽度 px（默认 460；超窄窗口按 94vw 收敛） */
+  width?: number;
+  /**
+   * 固定高度 px（可选）：传入后面板高度恒定（如环境管理的左右栏布局需要确定高度）；
+   * 不传时高度随内容自适应，超过 92vh 由 max-h 收敛、内容区内部滚动。
+   */
+  height?: number;
+  /**
+   * 层级：1 = 第一层抽屉（z-30）；2 = 第二层（z-[34]，叠在第一层之上）。
+   * 两层都低于 Modal 的 z-50：抽屉内再弹的删除确认 / 冲突选择等弹窗（Modal）
+   * 能正常盖住抽屉；双层抽屉叠开时第二层遮罩自然盖住第一层。
+   */
+  layer?: 1 | 2;
+  /**
+   * 内容区是否内部滚动（默认 true = body 区域 overflow-y-auto）。
+   * 嵌套自管理滚动布局（列表滚动 + 底部分页条常驻）的调用方传 false，
+   * 由 children 自行 flex 布局与滚动。
+   */
+  bodyScroll?: boolean;
+  /** 是否允许 Esc 关闭（默认 true；双重抽屉时外层应传 false，Esc 只关最上层） */
+  escClose?: boolean;
+}
+
+/**
+ * 顶部居中抽屉（面板水平居中贴顶，自顶向下滑入、向上退场对称，
+ * Esc / 点击遮罩 / 头部 × 关闭）。
+ *
+ * 关闭先播 150ms 退出动画再回调卸载（与 Modal 同款 requestClose 节流）；
+ * 水平居中由入场/退场 keyframes 内的 translateX(-50%) 承担（避免与位移类冲突）。
+ * 支持双层叠开（layer 1 / 2），外层抽屉在第二层打开期间应传 escClose={false}。
+ *
+ * @example
+ * <Drawer open={open} title="选择项目" onClose={close} footer={<button>保存</button>}>
+ *   ...列表内容...
+ * </Drawer>
+ */
+export function Drawer({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  width = 460,
+  height,
+  layer = 1,
+  bodyScroll = true,
+  escClose = true,
+}: DrawerProps) {
+  /** 退出动画播放中标记（动画结束后才真正回调 onClose 卸载） */
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
+  /** 请求关闭：先播 150ms 退出动画，再交给父组件卸载 */
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    window.setTimeout(() => {
+      closingRef.current = false;
+      setClosing(false);
+      onClose();
+    }, 150);
+  }, [onClose]);
+
+  /* open 状态复位时重置内部状态 */
+  useEffect(() => {
+    if (!open) {
+      closingRef.current = false;
+      setClosing(false);
+    }
+  }, [open]);
+
+  /* Esc 关闭（escClose=false 时跳过；双层抽屉场景由最上层消费 Esc） */
+  useEffect(() => {
+    if (!open || !escClose) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) {
+        requestClose();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [open, escClose, requestClose]);
+
+  if (!open) return null;
+  const z = layer === 1 ? "z-30" : "z-[34]";
+  return createPortal(
+    <>
+      {/* 遮罩：点击关闭 */}
+      <div
+        className={`fixed inset-0 bg-black/40 backdrop-blur-[2px] ${z} ${
+          closing ? "anim-fade-out" : "anim-fade-in"
+        }`}
+        onClick={requestClose}
+      />
+      {/* 面板：顶部居中下滑，关闭时向上退场；overflow-hidden 让内容裁切随底部圆角 */}
+      <aside
+        className={`fixed left-1/2 top-0 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-b-xl border-x border-b border-line bg-panel shadow-2xl ${z} ${
+          closing ? "anim-top-drawer-out" : "anim-top-drawer-in"
+        }`}
+        style={{
+          maxWidth: `min(${width}px, 94vw)`,
+          ...(height ? { height } : {}),
+        }}
+      >
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-4 pr-2.5">
+          <div className="min-w-0 truncate text-[14px] font-semibold">{title}</div>
+          <button
+            className="rounded p-1.5 text-inksoft hover:bg-hover hover:text-ink"
+            onClick={requestClose}
+            aria-label="关闭"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        {/* selectable：正文说明文字允许拖选复制；bodyScroll=false 时由内容自管滚动 */}
+        <div
+          className={`min-h-0 flex-1 px-4 py-3 ${
+            bodyScroll ? "selectable overflow-y-auto" : "selectable flex flex-col"
+          }`}
+        >
+          {children}
+        </div>
+        {footer && (
+          <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5">
+            {footer}
+          </div>
+        )}
+      </aside>
+    </>,
+    document.body,
   );
 }
 

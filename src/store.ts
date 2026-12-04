@@ -127,6 +127,8 @@ interface AppState {
   themeMode: ThemeMode;
   /** 主题色 key（theme.ts 的 ACCENT_COLOR_OPTIONS；写入 --c-primary，按钮/选中/悬浮色随之派生） */
   accentColor: string;
+  /** 资源树目录斑马纹开关（设置 → 外观；持久化到 settings 表 key=tree_zebra，默认关） */
+  treeZebra: boolean;
 
   /* 全局调用超时（秒）：工具调用的超时下限，实际生效取与 Server 配置较大的值 */
   callTimeoutSecs: number;
@@ -219,6 +221,12 @@ interface AppState {
    * key 必须是 theme.ts ACCENT_COLOR_OPTIONS 中的项；未知 key 回退默认天蓝。
    */
   setAccentColor: (key: string) => Promise<void>;
+
+  /**
+   * 切换资源树目录斑马纹（持久化到 settings 表 key=tree_zebra，"1"/"0"）。
+   * 落库失败静默（与 setThemeMode 同策略）：本次会话内已生效，重启后回退默认。
+   */
+  setTreeZebra: (on: boolean) => Promise<void>;
 
   /**
    * 修改全局调用超时（秒，持久化）。
@@ -393,6 +401,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   /* 主题 */
   themeMode: "light",
   accentColor: DEFAULT_ACCENT_KEY,
+  treeZebra: false,
   callTimeoutSecs: DEFAULT_CALL_TIMEOUT_SECS,
   syncChanges: {},
   settingsOpen: false,
@@ -441,7 +450,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const toolParams = JSON.parse(map["tool_params"] || "{}") as Record<string, string>;
       const cases = JSON.parse(map["tool_cases"] || "{}") as Record<string, ParamCase[]>;
       const callTimeoutSecs = clampCallTimeoutSecs(map["call_timeout_secs"]);
-      set({ themeMode: mode, accentColor, settings: map, toolParams, cases, callTimeoutSecs });
+      const treeZebra = map["tree_zebra"] === "1";
+      set({ themeMode: mode, accentColor, treeZebra, settings: map, toolParams, cases, callTimeoutSecs });
     } catch {
       /* 后端未就绪时用默认值 */
     }
@@ -479,6 +489,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     applyAccentColor(resolveAccentColor(key));
     set({ accentColor: resolveAccentColor(key) ? key : DEFAULT_ACCENT_KEY });
     await api.saveSetting("accent_color", key).catch(() => {});
+  },
+
+  async setTreeZebra(on) {
+    set({ treeZebra: on });
+    await api.saveSetting("tree_zebra", on ? "1" : "0").catch(() => {});
   },
 
   async setCallTimeoutSecs(secs) {

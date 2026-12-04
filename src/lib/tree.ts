@@ -51,6 +51,40 @@ export function collectIds(entries: TreeEntry[]): number[] {
   return out;
 }
 
+/**
+ * 计算开启斑马纹时应着色的目录 ID 集合（可见顺序中处于偶数序位——第 2、4、6…
+ * 个目录，0 起算下标为奇数）。按目录条目自身的可见次序（深度优先、折叠目录不
+ * 下钻）交替编号，夹在目录之间的 Server 行不参与计数，保证任意相邻两个目录
+ * 条目颜色必然交替；展开/收起目录后按新可见顺序重算。
+ *
+ * @param tree 组装好的树（buildTree 输出）
+ * @param expandedIds 当前展开的目录 ID 表（store.expandedIds）
+ * @returns 需要加斑马纹底色的目录节点 ID 集合
+ *
+ * @example
+ * const zebraIds = zebraFolderIds(tree, expandedIds);
+ * const painted = zebraIds.has(folderId); // 该目录行是否上底色
+ */
+export function zebraFolderIds(
+  tree: TreeEntry[],
+  expandedIds: Record<number, boolean>,
+): Set<number> {
+  const out = new Set<number>();
+  let seq = 0;
+  const walk = (entries: TreeEntry[]) => {
+    for (const e of entries) {
+      if (e.node.node_type === "folder") {
+        if (seq % 2 === 1) out.add(e.node.id);
+        seq += 1;
+        // 展开的目录其子级参与可见顺序；折叠则跳过子树
+        if (expandedIds[e.node.id]) walk(e.children);
+      }
+    }
+  };
+  walk(tree);
+  return out;
+}
+
 /** 文本高亮区间（半开区间 [start, end)），下标基于原始文本（未小写化） */
 export interface TextRange {
   start: number;

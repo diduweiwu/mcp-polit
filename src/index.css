@@ -18,6 +18,7 @@
   --color-ok: var(--c-ok);
   --color-warn: var(--c-warn);
   --color-err: var(--c-err);
+  --color-zebra: var(--c-zebra);
 }
 
 /* 亮色主题（默认） */
@@ -35,6 +36,9 @@
   --c-ok: #10b981;
   --c-warn: #f59e0b;
   --c-err: #ef4444;
+  /* 资源树目录斑马纹底色（设置 → 外观 → 资源树开关）：中性淡灰，从 ink 低透明度
+     派生自动适配主题色；只在条目静止态出现，hover / 选中 / 拖拽高亮会盖过它 */
+  --c-zebra: color-mix(in srgb, var(--c-ink) 4%, transparent);
 
   /* 主色调默认：天蓝色（设置 → 外观可选择主题色，JS 把所选色值写入根元素内联
      --c-primary 覆盖这里的默认值）；强主色与悬浮色都从主色自动派生，换色只改一处 */
@@ -56,6 +60,8 @@
   --c-ok: #34d399;
   --c-warn: #fbbf24;
   --c-err: #f87171;
+  /* 斑马纹暗色提透明度一档，保证深底上可辨（对比度需暗色实测） */
+  --c-zebra: color-mix(in srgb, var(--c-ink) 7%, transparent);
 }
 
 html,
@@ -175,6 +181,24 @@ input[type="radio"]:disabled {
 /* 右侧抽屉滑出动画（关闭放大抽屉时播，播完再卸载） */
 .anim-drawer-out {
   animation: mcp-drawer-out 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* 顶部居中抽屉：自顶向下滑入（面板水平居中由 keyframes 内 translateX(-50%) 承担，
+   避免与 Tailwind 位移类互相覆盖） */
+@keyframes mcp-top-drawer-in {
+  from { opacity: 0; transform: translate(-50%, -40px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+/* 顶部居中抽屉滑出：向上退场，与入场对称 */
+@keyframes mcp-top-drawer-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, -24px); }
+}
+.anim-top-drawer-in {
+  animation: mcp-top-drawer-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.anim-top-drawer-out {
+  animation: mcp-top-drawer-out 0.2s cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 /* 树形目录展开/收起：grid-rows 高度过渡（0fr -> 1fr），无需测高 */

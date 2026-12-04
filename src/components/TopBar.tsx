@@ -1,5 +1,7 @@
 /**
- * 顶栏：左上角项目切换器 + 项目管理；右侧布局均分、设置与风格模式切换。
+ * 顶栏：左上角项目切换器 + 全局环境切换（下拉面板模糊过滤、最多显示前 10 条，
+ * 全量浏览与新建 / 编辑 / 删除 / 管理统一走旁边「浏览全部」双重抽屉：
+ * 第一层列表 + 第二层表单/管理）；右侧布局均分、设置与风格模式切换。
  */
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,8 +9,7 @@ import {
   Check,
   ChevronDown,
   Columns3,
-  FolderCog,
-  FolderPlus,
+  LayoutGrid,
   Monitor,
   Moon,
   Settings,
@@ -19,15 +20,13 @@ import {
 } from "lucide-react";
 import { activeEnvName, useAppStore } from "../store";
 import { THEME_MODE_OPTIONS, type ThemeMode } from "../theme";
-import { openRepoPage, REPO_URL, syncDirStatus } from "../api";
-import type { SyncDirResolve } from "../types";
-import { Dropdown, GrowTextarea, isImeComposing, MenuItem, Modal, Tooltip } from "./ui";
+import { openRepoPage, REPO_URL } from "../api";
+import { buildEnvOptions, envLabel } from "../lib/env";
+import { Dropdown, MenuItem, Tooltip } from "./ui";
 import { GithubIcon } from "./icons";
 import { SettingsModal } from "./SettingsModal";
-import { ProjectManageModal } from "./ProjectManageModal";
-import { SyncDirField } from "./SyncDirField";
-import { SyncDirConflictDialog } from "./SyncDirConflictDialog";
-import { EnvironmentManageModal } from "./EnvironmentManageModal";
+import { ProjectCenterDrawer } from "./ProjectCenterDrawer";
+import { EnvironmentCenterDrawer } from "./EnvironmentCenterDrawer";
 
 /** 风格模式 -> 图标 */
 function ModeIcon({ mode }: { mode: ThemeMode }) {
@@ -42,6 +41,9 @@ function ModeIcon({ mode }: { mode: ThemeMode }) {
 
 /** 是否 macOS（快捷键提示文案用：macOS 惯例 ⌘,，其余平台 Ctrl+,） */
 const IS_MAC = navigator.userAgent.includes("Mac");
+
+/** 下拉面板内最多显示的过滤结果条数；更多条目用顶栏「浏览全部」抽屉（网格/表格分页）查看 */
+const DROPDOWN_MAX = 10;
 
 /**
  * 顶栏按下即拖动窗口。
@@ -68,7 +70,6 @@ export function TopBar() {
     activeProjectId,
     themeMode,
     setActiveProject,
-    createProject,
     setThemeMode,
     environments,
     switchActiveEnv,
@@ -77,29 +78,25 @@ export function TopBar() {
   const envName = useAppStore((s) => activeEnvName(s));
 
   const active = projects.find((p) => p.id === activeProjectId) ?? null;
-  const [newOpen, setNewOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newSyncDir, setNewSyncDir] = useState("");
-  /** 新建表单：校验/保存失败的错误信息（展示在表单内，与「管理项目」编辑表单一致） */
-  const [newError, setNewError] = useState("");
-  /** 创建提交中标记：防双击/回车重复提交（后端无重名约束，重复提交会产生同名项目） */
-  const [creating, setCreating] = useState(false);
-  /**
-   * 同步目录数据冲突：目录是已有数据的 MCPilot 同步仓库，等待用户选择数据方向。
-   * 非 null 时弹冲突选择弹窗（新建弹窗保持打开，Esc 关闭临时让位给冲突弹窗）。
-   */
-  const [newConflict, setNewConflict] = useState<string | null>(null);
-  /** 管理项目弹窗：全部项目的重命名 / 配置同步目录 / 删除集中在此 */
-  const [manageOpen, setManageOpen] = useState(false);
   /* 设置弹窗开关放全局 store：原生菜单「检查更新」需要从 App 层远程打开弹窗 */
   const settingsOpen = useAppStore((s) => s.settingsOpen);
-  /** 环境管理弹窗：环境变量集中定义（Server 配置以 {{变量名}} 引用） */
-  const [envManageOpen, setEnvManageOpen] = useState(false);
+  /** 「全部项目」中心抽屉开关（浏览 / 选择 / 新建 / 编辑 / 删除统一入口，双重抽屉） */
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  /** 「全部环境」中心抽屉开关（浏览 / 选择 / 管理环境统一入口） */
+  const [envPickerOpen, setEnvPickerOpen] = useState(false);
   /** 项目下拉的关键字过滤（每次打开下拉时清空） */
   const [projectKw, setProjectKw] = useState("");
+  /** 环境下拉的关键字过滤（每次打开下拉时清空；与项目下拉同款模糊匹配） */
+  const [envKw, setEnvKw] = useState("");
   /** 按关键字过滤后的项目列表（不区分大小写，匹配项目名） */
   const filteredProjects = projects.filter((p) =>
     p.name.toLowerCase().includes(projectKw.trim().toLowerCase()),
+  );
+  /** 环境选择条目：首项「不使用环境」占位 + 当前项目的环境列表（环境与项目绑定） */
+  const envOptions = buildEnvOptions(environments);
+  /** 按关键字过滤后的环境选项（不区分大小写匹配显示名） */
+  const filteredEnvOptions = envOptions.filter((o) =>
+    envLabel(o).toLowerCase().includes(envKw.trim().toLowerCase()),
   );
 
   /* 全局快捷键：⌘,（macOS）/ Ctrl+,（其他平台）打开设置（桌面应用惯例键位）；
@@ -131,56 +128,6 @@ export function TopBar() {
   const modeLabel =
     THEME_MODE_OPTIONS.find((o) => o.key === themeMode)?.label ?? "亮色";
 
-  /**
-   * 提交新建项目（含可选同步目录）。
-   *
-   * 绑定目录前先检测目录状态（sync_dir_status）：
-   * - 有内容且不是 MCPilot 同步仓库：错误留在表单内（后端 prepare_sync_dir 同样会拦）；
-   * - 有内容且是同步仓库：暂缓提交，弹冲突选择弹窗；用户选定数据方向后
-   *   带 resolve 重新走本函数完成创建。
-   * 校验失败（名称为空）或后端拒绝时，错误信息显示在表单内——不能只写日志
-   * 面板：弹窗开着时用户看不到日志，会误以为「点击创建没反应」。
-   * 成功后清空表单并关闭弹窗。
-   */
-  const submitNew = async (resolve?: SyncDirResolve) => {
-    const name = newName.trim();
-    const dir = newSyncDir.trim();
-    if (!name) {
-      setNewError("请填写项目名称");
-      return;
-    }
-    if (creating) return;
-    setCreating(true);
-    setNewError("");
-    try {
-      if (dir && resolve === undefined) {
-        const st = await syncDirStatus(dir);
-        if (st.has_content && !st.is_repo) {
-          setNewError(`目录已有内容且不是 MCPilot 同步仓库，无法绑定：${dir}`);
-          return;
-        }
-        if (st.has_content && st.is_repo) {
-          setNewConflict(dir);
-          return;
-        }
-      }
-      await createProject(name, dir || undefined, resolve);
-      setNewName("");
-      setNewSyncDir("");
-      setNewOpen(false);
-    } catch (e) {
-      setNewError(String(e));
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  /** 冲突选择回调：记录日志的方向选择后回到新建流程完成创建 */
-  const resolveNewConflict = (resolve: SyncDirResolve) => {
-    setNewConflict(null);
-    void submitNew(resolve);
-  };
-
   return (
     // 整条顶栏可拖动窗口（onMouseDown 里排除按钮等交互元素）
     // pl-[84px]：为 macOS Overlay 模式下系统原生红绿灯的默认位置留白
@@ -201,10 +148,13 @@ export function TopBar() {
           <span className="text-[14px] font-bold tracking-wide">MCPilot</span>
         </div>
 
+        {/* 项目组：切换下拉 + 全量浏览入口连成一个按钮组（中缝共享边线，圆角只在两端） */}
+        <div className="flex items-center">
         <Dropdown
+          panelClassName="w-[220px]"
           trigger={(open, toggle) => (
             <button
-              className="btn-ghost h-8 gap-2 !px-2.5"
+              className="btn-ghost h-8 gap-2 !px-2.5 rounded-r-none"
               onClick={() => {
                 setProjectKw("");
                 toggle();
@@ -227,13 +177,14 @@ export function TopBar() {
         >
           {(close) => (
             <>
-              {/* 关键字过滤（项目多时快速定位，有输入时显示一键清空 ×）；新建入口用顶栏「新建项目」按钮，不在面板里重复 */}
-              <div className="px-2 pb-1 pt-0.5">
+              {/* 关键字过滤：模糊匹配项目名；结果最多显示前 10 条（placeholder 注明），
+                  新建 / 编辑 / 删除 / 全量浏览统一走顶栏「浏览全部项目」双重抽屉 */}
+              <div className="px-2 pb-1 pt-1.5">
                 <div className="relative">
                   <input
                     className={`field !py-1 text-[12.5px] ${projectKw ? "pr-7" : ""}`}
                     autoFocus
-                    placeholder="搜索项目…"
+                    placeholder="搜索（最多显示10条）"
                     value={projectKw}
                     onChange={(e) => setProjectKw(e.target.value)}
                   />
@@ -248,8 +199,8 @@ export function TopBar() {
                   )}
                 </div>
               </div>
-              <div className="max-h-[260px] overflow-y-auto">
-                {filteredProjects.map((p) => (
+              <div className="max-h-[320px] overflow-y-auto pb-1">
+                {filteredProjects.slice(0, DROPDOWN_MAX).map((p) => (
                   <MenuItem
                     key={p.id}
                     label={p.name}
@@ -271,42 +222,40 @@ export function TopBar() {
                     没有匹配的项目
                   </div>
                 )}
+                {filteredProjects.length > DROPDOWN_MAX && (
+                  <p className="px-3 pb-1.5 pt-1 text-[11px] leading-relaxed text-inksoft/70">
+                    其余 {filteredProjects.length - DROPDOWN_MAX} 个未显示，可点击右侧按钮浏览全部项目
+                  </p>
+                )}
               </div>
             </>
           )}
         </Dropdown>
 
-        <Tooltip content="新建项目">
+        {/* 浏览全部项目：独立入口（下拉面板只保留前 10 条快速切换，全量浏览走弹窗） */}
+        <Tooltip content="浏览全部项目（网格 / 表格）">
           <button
-            className="btn-ghost h-8 !px-2"
-            onClick={() => {
-              setNewName("");
-              setNewSyncDir(""); // 清空上次未提交的同步目录草稿，避免残留到下一次新建
-              setNewError("");
-              setNewConflict(null);
-              setNewOpen(true);
-            }}
+            className="btn-ghost h-8 !px-2 rounded-l-none border-l-0"
+            aria-label="浏览全部项目"
+            onClick={() => setProjectPickerOpen(true)}
           >
-            <FolderPlus size={15} />
+            <LayoutGrid size={15} />
           </button>
         </Tooltip>
+        </div>
 
-        {/* 管理项目：全部项目的重命名 / 配置同步目录 / 删除集中管理 */}
-        <Tooltip content="管理项目（重命名 / 配置同步目录 / 删除）">
-          <button
-            className="btn-ghost h-8 !px-2"
-            onClick={() => setManageOpen(true)}
-          >
-            <FolderCog size={15} />
-          </button>
-        </Tooltip>
-
+        {/* 环境组：切换下拉 + 全量浏览/管理入口连成一个按钮组（中缝共享边线，圆角只在两端） */}
+        <div className="flex items-center">
         {/* 全局环境切换：一处切换影响项目内全部 Server 的 {{}} 引用解析（Apifox 式） */}
         <Dropdown
+          panelClassName="w-[220px]"
           trigger={(open, toggle) => (
             <button
-              className="btn-ghost h-8 gap-1.5 !px-2.5"
-              onClick={toggle}
+              className="btn-ghost h-8 gap-1.5 !px-2.5 rounded-r-none"
+              onClick={() => {
+                setEnvKw("");
+                toggle();
+              }}
               title="切换全局环境（Server 配置里的 {{变量名}} 按此环境解析）"
             >
               <SlidersHorizontal size={14} />
@@ -322,49 +271,73 @@ export function TopBar() {
         >
           {(close) => (
             <>
-              <MenuItem
-                label="不使用环境"
-                icon={
-                  envName === "" ? (
-                    <Check size={14} className="text-primarystrong" />
-                  ) : (
-                    <span className="w-[14px]" />
-                  )
-                }
-                onClick={() => {
-                  void switchActiveEnv("");
-                  close();
-                }}
-              />
-              {environments.map((e) => (
-                <MenuItem
-                  key={e.name}
-                  label={e.name}
-                  icon={
-                    envName === e.name ? (
-                      <Check size={14} className="text-primarystrong" />
-                    ) : (
-                      <span className="w-[14px]" />
-                    )
-                  }
-                  onClick={() => {
-                    void switchActiveEnv(e.name);
-                    close();
-                  }}
-                />
-              ))}
-              <div className="my-1 border-t border-line" />
-              <MenuItem
-                icon={<Settings size={14} />}
-                label="管理环境…"
-                onClick={() => {
-                  setEnvManageOpen(true);
-                  close();
-                }}
-              />
+              {/* 关键字过滤（模糊匹配显示名，「不使用环境」占位项参与过滤）：
+                  结果最多显示前 10 条（placeholder 注明），浏览 / 管理 / 切换
+                  统一走顶栏「浏览全部环境」双重抽屉 */}
+              <div className="px-2 pb-1 pt-1.5">
+                <div className="relative">
+                  <input
+                    className={`field !py-1 text-[12.5px] ${envKw ? "pr-7" : ""}`}
+                    autoFocus
+                    placeholder="搜索（最多显示10条）"
+                    value={envKw}
+                    onChange={(e) => setEnvKw(e.target.value)}
+                  />
+                  {envKw && (
+                    <button
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-inksoft transition-colors hover:bg-hover hover:text-ink"
+                      aria-label="清空搜索"
+                      onClick={() => setEnvKw("")}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="max-h-[320px] overflow-y-auto pb-1">
+                {filteredEnvOptions.slice(0, DROPDOWN_MAX).map((o) => (
+                  <MenuItem
+                    key={o.name}
+                    label={envLabel(o)}
+                    icon={
+                      envName === o.name ? (
+                        <Check size={14} className="text-primarystrong" />
+                      ) : (
+                        <span className="w-[14px]" />
+                      )
+                    }
+                    onClick={() => {
+                      void switchActiveEnv(o.name);
+                      close();
+                    }}
+                  />
+                ))}
+                {filteredEnvOptions.length === 0 && (
+                  <div className="px-3 py-2 text-[12px] text-inksoft/70">
+                    没有匹配的环境
+                  </div>
+                )}
+                {filteredEnvOptions.length > DROPDOWN_MAX && (
+                  <p className="px-3 pb-1.5 pt-1 text-[11px] leading-relaxed text-inksoft/70">
+                    其余 {filteredEnvOptions.length - DROPDOWN_MAX} 个未显示，可点击右侧按钮浏览全部环境
+                  </p>
+                )}
+              </div>
             </>
           )}
         </Dropdown>
+
+        {/* 浏览全部环境：独立入口（下拉面板只保留前 10 条快速切换，浏览 / 管理 / 切换统一走双重抽屉） */}
+        <Tooltip content="浏览全部环境（网格 / 表格）">
+          <button
+            className="btn-ghost h-8 !px-2 rounded-l-none border-l-0"
+            aria-label="浏览全部环境"
+            onClick={() => setEnvPickerOpen(true)}
+          >
+            <LayoutGrid size={15} />
+          </button>
+        </Tooltip>
+        </div>
       </div>
 
       {/* 右侧：均分布局 + 设置 + 主题色 + 明暗切换 + GitHub 仓库 */}
@@ -385,23 +358,20 @@ export function TopBar() {
             <Settings size={15} />
           </button>
         </Tooltip>
-        {/* 风格模式：下拉选择（亮色 / 暗色 / 跟随系统） */}
+        {/* 风格模式：下拉选择（亮色 / 暗色 / 系统）；面板左缘与按钮左缘对齐（面板比按钮宽，右对齐会向左伸出） */}
         <Dropdown
-          align="right"
           trigger={(open, toggle) => (
-            <Tooltip content="风格模式">
-              <button
-                className="btn-ghost h-8 gap-1.5 !px-2.5"
-                onClick={toggle}
-              >
-              <ModeIcon mode={themeMode} />
-              <span className="text-[12px]">{modeLabel}</span>
-              <ChevronDown
-                size={12}
-                className={`text-inksoft transition-transform ${open ? "rotate-180" : ""}`}
-              />
-              </button>
-            </Tooltip>
+            <button
+              className="btn-ghost h-8 gap-1.5 !px-2.5"
+              onClick={toggle}
+            >
+            <ModeIcon mode={themeMode} />
+            <span className="text-[12px]">{modeLabel}</span>
+            <ChevronDown
+              size={12}
+              className={`text-inksoft transition-transform ${open ? "rotate-180" : ""}`}
+            />
+            </button>
           )}
         >
           {(close) => (
@@ -437,67 +407,12 @@ export function TopBar() {
         </Tooltip>
       </div>
 
-      {/* 新建项目弹窗（冲突选择弹窗打开期间禁用本弹窗的 Esc 关闭：按 Esc 只关最上层） */}
-      <Modal
-        open={newOpen}
-        title="新建项目"
-        onClose={() => setNewOpen(false)}
-        width={480}
-        escClose={newConflict == null}
-        footer={
-          <>
-            <button className="btn-ghost" onClick={() => setNewOpen(false)}>
-              取消
-            </button>
-            <button className="btn-primary" disabled={creating} onClick={() => void submitNew()}>
-              {creating ? "创建中…" : "创建"}
-            </button>
-          </>
-        }
-      >
-        <label className="label">项目名称</label>
-        <GrowTextarea
-          singleLine
-          className="field"
-          autoFocus
-          placeholder="例如：后端服务 / 数据工具集"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => !isImeComposing(e) && e.key === "Enter" && void submitNew()}
-        />
-        <div className="mt-3">
-          <label className="label">同步目录（可选，开启 Git 同步）</label>
-          <SyncDirField value={newSyncDir} onChange={setNewSyncDir} onEnter={() => void submitNew()} />
-          <p className="mt-1.5 text-[12px] leading-relaxed text-inksoft">
-            填写后该项目与此目录绑定：目录必须是<b>空目录</b>（不存在会自动创建，非 git 目录会自动
-            <span className="font-mono"> git init</span>；已 init 过的空仓库可直接用）；已有数据的 MCPilot
-            同步仓库可接管，创建时会让你选择以哪边数据为准。开启后可在资源树切换分支、推送/拉取配置。
-          </p>
-        </div>
-        {newError && (
-          <div className="mt-2 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
-            {newError}
-          </div>
-        )}
-        <p className="mt-2 text-[12px] text-inksoft">
-          项目用于隔离不同场景的目录与 Server 配置，可随时在左上角切换。
-        </p>
-      </Modal>
+      {/* 全部项目中心抽屉（双重抽屉）：浏览 / 切换 / 新建 / 编辑 / 删除统一入口；
+          原独立「新建项目」「管理项目」弹窗已收编于此 */}
+      <ProjectCenterDrawer open={projectPickerOpen} onClose={() => setProjectPickerOpen(false)} />
 
-      {/* 新建项目：同步目录数据冲突选择（选定后带 resolve 回到 submitNew 完成创建） */}
-      {newConflict != null && (
-        <SyncDirConflictDialog
-          dir={newConflict}
-          onResolve={resolveNewConflict}
-          onCancel={() => setNewConflict(null)}
-        />
-      )}
-
-      {/* 管理项目弹窗：重命名 / 配置同步目录（可选目录） / 删除，集中管理全部项目 */}
-      <ProjectManageModal open={manageOpen} onClose={() => setManageOpen(false)} />
-
-      {/* 环境管理弹窗：环境变量集中定义与修改（Server 配置只做 {{}} 引用） */}
-      <EnvironmentManageModal open={envManageOpen} onClose={() => setEnvManageOpen(false)} />
+      {/* 全部环境中心抽屉（双重抽屉）：浏览 / 切换 / 管理环境统一入口（环境按项目绑定） */}
+      <EnvironmentCenterDrawer open={envPickerOpen} onClose={() => setEnvPickerOpen(false)} />
 
       {/* 设置弹窗（关闭走 store：顺带清除菜单触发的自动检查标记） */}
       <SettingsModal open={settingsOpen} onClose={() => useAppStore.getState().closeSettings()} />

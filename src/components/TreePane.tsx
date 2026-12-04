@@ -40,7 +40,7 @@ import {
 import { Dices } from "lucide-react";
 import * as api from "../api";
 import { useAppStore } from "../store";
-import { buildTree, collectIds, siblingNameConflict, type TreeEntry } from "../lib/tree";
+import { buildTree, collectIds, siblingNameConflict, zebraFolderIds, type TreeEntry } from "../lib/tree";
 import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
 import { ConfirmDialog, ContextMenu, Dropdown, EmptyState, GrowTextarea, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
@@ -184,6 +184,11 @@ export function TreePane() {
     }
     return out;
   }, [nodes, syncChanges, activeProjectId]);
+  /** 目录斑马纹开关（设置 → 外观 → 资源树）与当前展开状态 */
+  const treeZebra = useAppStore((s) => s.treeZebra);
+  const expandedIds = useAppStore((s) => s.expandedIds);
+  /** 开启斑马纹时应着色的目录集合：随树结构与展开状态变化重算（折叠后可见顺序改变） */
+  const zebraIds = useMemo(() => zebraFolderIds(tree, expandedIds), [tree, expandedIds]);
   /** 未选择项目：全部增删入口禁用（按钮置灰、右键不弹菜单） */
   const noProject = activeProjectId == null;
   /** 连接握手中需锁定的节点（server 及其祖先目录）：禁增删改移与配置编辑 */
@@ -455,6 +460,8 @@ export function TreePane() {
               highlightId={ctxHighlight}
               onUserClick={() => setCtxHighlight(null)}
               dirtyIds={dirtyIds}
+              zebraOn={treeZebra}
+              zebraIds={zebraIds}
             />
           ))
         )}
@@ -1346,10 +1353,14 @@ interface TreeItemProps {
   onUserClick: () => void;
   /** 未推送变更的高亮集合（dirty 节点 + 祖先链）；命中时条目右侧亮起小圆点 */
   dirtyIds: Set<number>;
+  /** 目录斑马纹总开关（设置 → 外观 → 资源树）；false 时 zebraIds 不生效 */
+  zebraOn: boolean;
+  /** 应加斑马纹底色的目录 ID 集合（zebraFolderIds 按可见顺序算出，随展开/收起重算） */
+  zebraIds: Set<number>;
 }
 
 /** 递归树条目：目录可折叠，Server 点击选中并自动连接 */
-function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: TreeItemProps) {
+function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds, zebraOn, zebraIds }: TreeItemProps) {
   const { node, children } = entry;
   const {
     expandedIds,
@@ -1369,6 +1380,10 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
   const [dragOver, setDragOver] = useState(false);
   /** 自定义图标（注册表查不到的旧 key 回退 undefined = 默认图标，不报错） */
   const customIcon = nodeIconByKey(node.icon);
+  /** 直接子级的目录数量（目录行右侧计数徽章用；只统计直接子级，不含更深层级） */
+  const childFolders = children.filter((c) => c.node.node_type === "folder").length;
+  /** 直接子级的 Server 数量 */
+  const childServers = children.length - childFolders;
 
   return (
     <div>
@@ -1417,8 +1432,12 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
             : dragOver
               ? "bg-primarysoft ring-1 ring-primary"
               : /* 焦点背景与 hover 同色：点击展开/收起后鼠标移开仍保留聚焦反馈；
-                   纯键盘 Tab 导航（focus-visible）再加内缘细环，与点击场景区分 */
-                "hover:bg-hover focus:outline-none focus:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+                   纯键盘 Tab 导航（focus-visible）再加内缘细环，与点击场景区分。
+                   斑马纹（bg-zebra）只在静止态出现：hover/focus 伪类规则特异性更高会盖过它，
+                   选中与拖拽高亮分支则根本不输出该类 */
+                `hover:bg-hover focus:outline-none focus:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary ${
+                  zebraOn && zebraIds.has(node.id) ? "bg-zebra" : ""
+                }`
         }`}
         style={{ paddingLeft: 6 + depth * 14 }}
         role="button"
@@ -1484,6 +1503,26 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
           </>
         )}
         <span className="min-w-0 flex-1 truncate text-[13px]">{node.name}</span>
+        {/* 目录内容计数（条目最右侧）：直接子级的目录数与 Server 数。零值项不显示、
+            全空目录整块隐藏（树中已有「（空目录）」占位提示）；悬浮说明各数字含义 */}
+        {isFolder && (childFolders > 0 || childServers > 0) && (
+          <Tooltip content={`子目录 ${childFolders} 个 · MCP Server ${childServers} 个`}>
+            <span className="flex shrink-0 items-center gap-1.5 text-[11px] leading-none text-inksoft/70">
+              {childFolders > 0 && (
+                <span className="flex items-center gap-0.5">
+                  <Folder size={11} />
+                  {childFolders}
+                </span>
+              )}
+              {childServers > 0 && (
+                <span className="flex items-center gap-0.5">
+                  <Server size={11} />
+                  {childServers}
+                </span>
+              )}
+            </span>
+          </Tooltip>
+        )}
         {/* 未推送变更标识：黄点（目录 = 子树内有变更也亮起），悬浮说明、点击列表见同步条 */}
         {dirtyIds.has(node.id) && (
           <Tooltip content="有未推送的变更（详情见同步条提醒）">
@@ -1514,6 +1553,8 @@ function TreeItem({ entry, depth, onCtx, highlightId, onUserClick, dirtyIds }: T
                 highlightId={highlightId}
                 onUserClick={onUserClick}
                 dirtyIds={dirtyIds}
+                zebraOn={zebraOn}
+                zebraIds={zebraIds}
               />
             ))
             )}
