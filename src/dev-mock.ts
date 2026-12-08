@@ -35,12 +35,13 @@ const projects = [
 
 let nodeSeq = 100;
 const nodes = [
-  { id: 1, project_id: 1, parent_id: null, node_type: "folder", name: "远程服务", sort_order: 0, created_at: "", updated_at: "" },
-  { id: 2, project_id: 1, parent_id: 1, node_type: "server", name: "GitHub Copilot", sort_order: 0, created_at: "", updated_at: "" },
-  { id: 3, project_id: 1, parent_id: 1, node_type: "server", name: "网页摘要", sort_order: 1, created_at: "", updated_at: "" },
-  { id: 4, project_id: 1, parent_id: null, node_type: "folder", name: "本地工具", sort_order: 1, created_at: "", updated_at: "" },
-  { id: 5, project_id: 1, parent_id: 4, node_type: "server", name: "文件系统", sort_order: 0, created_at: "", updated_at: "" },
-  { id: 6, project_id: 1, parent_id: 4, node_type: "server", name: "慢速服务", sort_order: 1, created_at: "", updated_at: "" },
+  { id: 1, project_id: 1, parent_id: null, node_type: "folder", name: "远程服务", sort_order: 0, created_at: "2026-11-15 09:00:00", updated_at: "2026-11-15 09:00:00" },
+  { id: 2, project_id: 1, parent_id: 1, node_type: "server", name: "GitHub Copilot", sort_order: 0, created_at: "2026-11-15 09:05:00", updated_at: "2026-11-15 09:05:00" },
+  // 网页摘要创建更早但后来编辑过（updated > created）：让「创建时间」与「更新时间」两种排序可见地不同
+  { id: 3, project_id: 1, parent_id: 1, node_type: "server", name: "网页摘要", sort_order: 1, created_at: "2026-11-15 09:02:00", updated_at: "2026-11-15 10:30:00" },
+  { id: 4, project_id: 1, parent_id: null, node_type: "folder", name: "本地工具", sort_order: 1, created_at: "2026-11-15 09:10:00", updated_at: "2026-11-15 09:10:00" },
+  { id: 5, project_id: 1, parent_id: 4, node_type: "server", name: "文件系统", sort_order: 0, created_at: "2026-11-15 09:15:00", updated_at: "2026-11-15 09:15:00" },
+  { id: 6, project_id: 1, parent_id: 4, node_type: "server", name: "慢速服务", sort_order: 1, created_at: "2026-11-15 09:20:00", updated_at: "2026-11-15 09:20:00" },
   { id: 7, project_id: 2, parent_id: null, node_type: "server", name: "订单网关", sort_order: 0, created_at: "", updated_at: "" },
   { id: 8, project_id: 2, parent_id: null, node_type: "server", name: "用户网关", sort_order: 1, created_at: "", updated_at: "" },
 ];

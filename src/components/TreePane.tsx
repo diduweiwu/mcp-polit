@@ -3,10 +3,11 @@
  *
  * 支持：目录无限嵌套、右键菜单（新建/复制/重命名/删除/编辑配置/断开）、拖拽移动、连接状态点。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpDown,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -40,7 +41,7 @@ import {
 import { Dices } from "lucide-react";
 import * as api from "../api";
 import { useAppStore } from "../store";
-import { buildTree, collectIds, siblingNameConflict, zebraFolderIds, type TreeEntry } from "../lib/tree";
+import { buildTree, collectIds, siblingNameConflict, zebraFolderIds, type TreeEntry, type TreeSort } from "../lib/tree";
 import { NODE_ICONS, nodeIconByKey, randomNodeIcon } from "../lib/node-icons";
 import type { BranchInfo, ConnStatus, SyncChangeAction, SyncChangeEntry, TreeNode } from "../types";
 import { ConfirmDialog, ContextMenu, Dropdown, EmptyState, GrowTextarea, isImeComposing, MenuItem, Modal, StatusDot, Tooltip } from "./ui";
@@ -57,6 +58,25 @@ let dragSrc: { id: number; descendantIds: Set<number> } | null = null;
 
 /** 是否 macOS（快捷键提示文案用：搜索 ⌘⇧F，其余平台 Ctrl+Shift+F；与 TopBar 的 ⌘, 提示同款判断） */
 const IS_MAC = navigator.userAgent.includes("Mac");
+
+/** 排序方式 -> 文案（按钮 title 与菜单项共用，保持两处描述一致） */
+const TREE_SORT_LABELS: Record<TreeSort, string> = {
+  default: "默认（拖拽顺序）",
+  "name-asc": "名称 升序",
+  "name-desc": "名称 降序",
+  "created-asc": "创建时间 升序",
+  "created-desc": "创建时间 降序",
+  "updated-asc": "更新时间 升序",
+  "updated-desc": "更新时间 降序",
+};
+
+/** 排序菜单分组：默认 / 名称 / 创建时间 / 更新时间（组间画分隔线） */
+const TREE_SORT_MENU: TreeSort[][] = [
+  ["default"],
+  ["name-asc", "name-desc"],
+  ["created-asc", "created-desc"],
+  ["updated-asc", "updated-desc"],
+];
 
 /**
  * 执行移动：调用 store.moveNode 并统一处理失败，
@@ -165,7 +185,9 @@ interface CtxMenu {
 export function TreePane() {
   const { nodes, activeProjectId, connStates } = useAppStore();
   const syncChanges = useAppStore((s) => s.syncChanges);
-  const tree = useMemo(() => buildTree(nodes), [nodes]);
+  /** 排序方式（栏头排序按钮；default = 手动拖拽顺序），随树组装生效到每层目录 */
+  const treeSort = useAppStore((s) => s.treeSort);
+  const tree = useMemo(() => buildTree(nodes, treeSort), [nodes, treeSort]);
   /**
    * 未推送变更的高亮集合：变更节点本身 + 其全部祖先。
    * 目录条目也亮起（子树内有变更即可见），折叠目录中的变更不会被藏住。
@@ -367,6 +389,54 @@ export function TreePane() {
           >
             <Search size={14} />
           </button>
+          {/* 排序：下拉选字段与方向（default = 拖拽顺序）。视图级全局偏好，
+              不随 noProject 禁用（与「收起资源树」同性质）；生效时图标着主题色提示 */}
+          <Dropdown
+            align="right"
+            /* 菜单项不换行：面板绝对定位的包含块是栏头小按钮，默认收缩宽度会把
+               「创建时间 升序」这类文案挤成两行；nowrap 让面板宽度随内容展开 */
+            panelClassName="min-w-[96px] whitespace-nowrap"
+            trigger={(_open, toggle) => (
+              <button
+                className={`rounded p-1 transition-colors hover:bg-hover ${
+                  treeSort === "default"
+                    ? "text-inksoft hover:text-ink"
+                    : "text-primarystrong"
+                }`}
+                title={`排序：${TREE_SORT_LABELS[treeSort]}（点击切换）`}
+                onClick={toggle}
+              >
+                <ArrowUpDown size={14} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                {TREE_SORT_MENU.map((group, gi) => (
+                  <Fragment key={gi}>
+                    {gi > 0 && <div className="my-1 border-t border-line" />}
+                    {group.map((opt) => (
+                      <MenuItem
+                        key={opt}
+                        label={TREE_SORT_LABELS[opt]}
+                        icon={
+                          treeSort === opt ? (
+                            <Check size={13} className="text-primarystrong" />
+                          ) : (
+                            <span className="w-[13px]" />
+                          )
+                        }
+                        onClick={() => {
+                          void useAppStore.getState().setTreeSort(opt);
+                          close();
+                        }}
+                      />
+                    ))}
+                  </Fragment>
+                ))}
+              </>
+            )}
+          </Dropdown>
           <button
             className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             title={activeSyncDir ? "在文件管理器中打开项目目录" : "当前项目未绑定同步目录"}

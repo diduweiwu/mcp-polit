@@ -3,19 +3,50 @@
  */
 import type { TreeNode } from "../types";
 
-/** 树形条目：节点 + 子节点（按 sort_order、id 排序） */
+/** 树形条目：节点 + 子节点（排序方式见 buildTree 的 sort 参数） */
 export interface TreeEntry {
   node: TreeNode;
   children: TreeEntry[];
 }
 
 /**
+ * 资源树排序方式（栏头排序按钮的可选项）。
+ *
+ * - `default`：手动拖拽顺序（sort_order，等价于创建顺序）；
+ * - 其余为「字段-方向」组合：name = 名称、created = 创建时间、updated = 更新时间。
+ */
+export type TreeSort =
+  | "default"
+  | "name-asc"
+  | "name-desc"
+  | "created-asc"
+  | "created-desc"
+  | "updated-asc"
+  | "updated-desc";
+
+/** TreeSort 的全部合法取值（从设置恢复时校验用，不在表内的值回退 default） */
+export const TREE_SORTS: TreeSort[] = [
+  "default",
+  "name-asc",
+  "name-desc",
+  "created-asc",
+  "created-desc",
+  "updated-asc",
+  "updated-desc",
+];
+
+/**
  * 组装树。输入不要求有序；孤儿节点（父节点不在列表里）挂到根层兜底。
+ *
+ * 排序按「每层目录内」递归作用（根层 + 每个目录的直接子级各自排序），
+ * `default` 为手动拖拽顺序；选择名称/时间排序时，拖拽改动的 sort_order
+ * 在该目录层内不再影响显示顺序（跨目录移动仍然生效）。
  *
  * @example
  * const tree = buildTree(nodes); // nodes 来自 list_nodes 的扁平结果
+ * const tree2 = buildTree(nodes, "name-desc"); // 按名称降序（每层内）
  */
-export function buildTree(nodes: TreeNode[]): TreeEntry[] {
+export function buildTree(nodes: TreeNode[], sort: TreeSort = "default"): TreeEntry[] {
   const byId = new Map<number, TreeEntry>();
   for (const n of nodes) byId.set(n.id, { node: n, children: [] });
 
@@ -30,8 +61,37 @@ export function buildTree(nodes: TreeNode[]): TreeEntry[] {
     }
   }
 
+  /**
+   * 时间字符串比较（升序）。后端时间是 SQLite datetime('now','localtime') 的
+   * 「YYYY-MM-DD HH:MM:SS」定宽零填充格式，字典序即时间序；不用 Date.parse——
+   * 该空格分隔格式在 WKWebView（Safari）里解析为 NaN，会导致排序静默失效。
+   */
+  const byTime = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+  /** 主维度比较结果（升序语义）；desc 时取反。同值以 id 升序兜底保证稳定 */
+  const bySort = (a: TreeNode, b: TreeNode): number => {
+    switch (sort) {
+      case "name-asc":
+      case "name-desc":
+        // numeric：名称中的数字串按数值比较（v2 排在 v10 前）
+        return a.name.localeCompare(b.name, undefined, { numeric: true });
+      case "created-asc":
+      case "created-desc":
+        return byTime(a.created_at, b.created_at);
+      case "updated-asc":
+      case "updated-desc":
+        return byTime(a.updated_at, b.updated_at);
+      default:
+        return a.sort_order - b.sort_order;
+    }
+  };
+  const desc = sort.endsWith("-desc");
+
   const sortRec = (list: TreeEntry[]) => {
-    list.sort((a, b) => a.node.sort_order - b.node.sort_order || a.node.id - b.node.id);
+    list.sort((a, b) => {
+      const r = bySort(a.node, b.node);
+      return (desc ? -r : r) || a.node.id - b.node.id;
+    });
     for (const e of list) sortRec(e.children);
   };
   sortRec(roots);

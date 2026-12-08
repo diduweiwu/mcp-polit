@@ -23,6 +23,7 @@ import type {
 } from "./types";
 import { applyThemeMode, applyAccentColor, resolveAccentColor, DEFAULT_ACCENT_KEY, type ThemeMode } from "./theme";
 import { randomNodeIcon } from "./lib/node-icons";
+import { TREE_SORTS, type TreeSort } from "./lib/tree";
 
 /** 结果面板最多保留的历史条数 */
 const MAX_RESULTS = 50;
@@ -129,6 +130,8 @@ interface AppState {
   accentColor: string;
   /** 资源树目录斑马纹开关（设置 → 外观；持久化到 settings 表 key=tree_zebra，默认关） */
   treeZebra: boolean;
+  /** 资源树排序方式（栏头排序按钮；持久化到 settings 表 key=tree_sort，默认手动拖拽顺序） */
+  treeSort: TreeSort;
 
   /* 全局调用超时（秒）：工具调用的超时下限，实际生效取与 Server 配置较大的值 */
   callTimeoutSecs: number;
@@ -227,6 +230,12 @@ interface AppState {
    * 落库失败静默（与 setThemeMode 同策略）：本次会话内已生效，重启后回退默认。
    */
   setTreeZebra: (on: boolean) => Promise<void>;
+
+  /**
+   * 切换资源树排序方式（持久化到 settings 表 key=tree_sort，存枚举原值）。
+   * 落库失败静默（与 setTreeZebra 同策略）：本次会话内已生效，重启后回退默认。
+   */
+  setTreeSort: (sort: TreeSort) => Promise<void>;
 
   /**
    * 修改全局调用超时（秒，持久化）。
@@ -402,6 +411,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   themeMode: "light",
   accentColor: DEFAULT_ACCENT_KEY,
   treeZebra: false,
+  treeSort: "default",
   callTimeoutSecs: DEFAULT_CALL_TIMEOUT_SECS,
   syncChanges: {},
   settingsOpen: false,
@@ -451,7 +461,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       const cases = JSON.parse(map["tool_cases"] || "{}") as Record<string, ParamCase[]>;
       const callTimeoutSecs = clampCallTimeoutSecs(map["call_timeout_secs"]);
       const treeZebra = map["tree_zebra"] === "1";
-      set({ themeMode: mode, accentColor, treeZebra, settings: map, toolParams, cases, callTimeoutSecs });
+      // 排序方式恢复：旧版本无此 key / 存了不在表内的值 → 回退默认拖拽顺序
+      const treeSort = TREE_SORTS.includes(map["tree_sort"] as TreeSort)
+        ? (map["tree_sort"] as TreeSort)
+        : "default";
+      set({ themeMode: mode, accentColor, treeZebra, treeSort, settings: map, toolParams, cases, callTimeoutSecs });
     } catch {
       /* 后端未就绪时用默认值 */
     }
@@ -494,6 +508,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   async setTreeZebra(on) {
     set({ treeZebra: on });
     await api.saveSetting("tree_zebra", on ? "1" : "0").catch(() => {});
+  },
+
+  async setTreeSort(sort) {
+    set({ treeSort: sort });
+    await api.saveSetting("tree_sort", sort).catch(() => {});
   },
 
   async setCallTimeoutSecs(secs) {
