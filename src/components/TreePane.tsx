@@ -376,91 +376,101 @@ export function TreePane() {
       onDragEnd={() => setDragging(false)}
     >
       {/* 栏头 */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-line px-3">
-        <span className="text-[12px] font-semibold text-inksoft">
-          {activeName ? `${activeName} · 资源树` : "资源树"}
-        </span>
-        <div className="flex items-center gap-0.5">
-          <button
-            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            title={IS_MAC ? "搜索目录 / Server（⌘⇧F）" : "搜索目录 / Server（Ctrl+Shift+F）"}
-            disabled={noProject}
-            onClick={() => useAppStore.getState().openTreeSearch()}
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line px-3">
+        {activeName ? (
+          <span
+            className="min-w-0 truncate rounded-md border border-primary/25 bg-primarysoft px-2 py-0.5 text-[12px] font-semibold text-primarystrong dark:text-primary"
+            title={activeName}
           >
-            <Search size={14} />
-          </button>
-          {/* 排序：下拉选字段与方向（default = 拖拽顺序）。视图级全局偏好，
-              不随 noProject 禁用（与「收起资源树」同性质）；生效时图标着主题色提示 */}
-          <Dropdown
-            align="right"
-            /* 菜单项不换行：面板绝对定位的包含块是栏头小按钮，默认收缩宽度会把
-               「创建时间 升序」这类文案挤成两行；nowrap 让面板宽度随内容展开 */
-            panelClassName="min-w-[96px] whitespace-nowrap"
-            trigger={(_open, toggle) => (
+            {activeName}
+          </span>
+        ) : (
+          <span />
+        )}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {/* 项目相关操作（搜索/排序/打开目录/展开收起全部）：未选择项目时直接隐藏，
+              只保留与项目无关的折叠按钮 */}
+          {!noProject && (
+            <>
               <button
-                className={`rounded p-1 transition-colors hover:bg-hover ${
-                  treeSort === "default"
-                    ? "text-inksoft hover:text-ink"
-                    : "text-primarystrong"
-                }`}
-                title={`排序：${TREE_SORT_LABELS[treeSort]}（点击切换）`}
-                onClick={toggle}
+                className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
+                title={IS_MAC ? "搜索目录 / Server（⌘⇧F）" : "搜索目录 / Server（Ctrl+Shift+F）"}
+                onClick={() => useAppStore.getState().openTreeSearch()}
               >
-                <ArrowUpDown size={14} />
+                <Search size={14} />
               </button>
-            )}
-          >
-            {(close) => (
-              <>
-                {TREE_SORT_MENU.map((group, gi) => (
-                  <Fragment key={gi}>
-                    {gi > 0 && <div className="my-1 border-t border-line" />}
-                    {group.map((opt) => (
-                      <MenuItem
-                        key={opt}
-                        label={TREE_SORT_LABELS[opt]}
-                        icon={
-                          treeSort === opt ? (
-                            <Check size={13} className="text-primarystrong" />
-                          ) : (
-                            <span className="w-[13px]" />
-                          )
-                        }
-                        onClick={() => {
-                          void useAppStore.getState().setTreeSort(opt);
-                          close();
-                        }}
-                      />
+              {/* 排序：下拉选字段与方向（default = 拖拽顺序）。视图级全局偏好，
+                  生效时图标着主题色提示 */}
+              <Dropdown
+                align="right"
+                /* 菜单项不换行：面板绝对定位的包含块是栏头小按钮，默认收缩宽度会把
+                   「创建时间 升序」这类文案挤成两行；nowrap 让面板宽度随内容展开 */
+                panelClassName="min-w-[96px] whitespace-nowrap"
+                trigger={(_open, toggle) => (
+                  <button
+                    className={`rounded p-1 transition-colors hover:bg-hover ${
+                      treeSort === "default"
+                        ? "text-inksoft hover:text-ink"
+                        : "text-primarystrong"
+                    }`}
+                    title={`排序：${TREE_SORT_LABELS[treeSort]}（点击切换）`}
+                    onClick={toggle}
+                  >
+                    <ArrowUpDown size={14} />
+                  </button>
+                )}
+              >
+                {(close) => (
+                  <>
+                    {TREE_SORT_MENU.map((group, gi) => (
+                      <Fragment key={gi}>
+                        {gi > 0 && <div className="my-1 border-t border-line" />}
+                        {group.map((opt) => (
+                          <MenuItem
+                            key={opt}
+                            label={TREE_SORT_LABELS[opt]}
+                            icon={
+                              treeSort === opt ? (
+                                <Check size={13} className="text-primarystrong" />
+                              ) : (
+                                <span className="w-[13px]" />
+                              )
+                            }
+                            onClick={() => {
+                              void useAppStore.getState().setTreeSort(opt);
+                              close();
+                            }}
+                          />
+                        ))}
+                      </Fragment>
                     ))}
-                  </Fragment>
-                ))}
-              </>
-            )}
-          </Dropdown>
-          <button
-            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            title={activeSyncDir ? "在文件管理器中打开项目目录" : "当前项目未绑定同步目录"}
-            disabled={noProject || !activeSyncDir}
-            onClick={openProjectDir}
-          >
-            <FolderOpen size={14} />
-          </button>
-          <button
-            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            title="展开全部目录"
-            disabled={noProject}
-            onClick={() => useAppStore.getState().expandAllFolders()}
-          >
-            <ChevronsUpDown size={14} />
-          </button>
-          <button
-            className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-            title="收起全部目录"
-            disabled={noProject}
-            onClick={() => useAppStore.getState().collapseAllFolders()}
-          >
-            <ChevronsDownUp size={14} />
-          </button>
+                  </>
+                )}
+              </Dropdown>
+              <button
+                className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                title={activeSyncDir ? "在文件管理器中打开项目目录" : "当前项目未绑定同步目录"}
+                disabled={!activeSyncDir}
+                onClick={openProjectDir}
+              >
+                <FolderOpen size={14} />
+              </button>
+              <button
+                className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
+                title="展开全部目录"
+                onClick={() => useAppStore.getState().expandAllFolders()}
+              >
+                <ChevronsUpDown size={14} />
+              </button>
+              <button
+                className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
+                title="收起全部目录"
+                onClick={() => useAppStore.getState().collapseAllFolders()}
+              >
+                <ChevronsDownUp size={14} />
+              </button>
+            </>
+          )}
           <button
             className="rounded p-1 text-inksoft hover:bg-hover hover:text-ink"
             title="收起资源树"

@@ -243,7 +243,10 @@ export function TopBar() {
           </button>
         </Tooltip>
         </div>
+      </div>
 
+      {/* 右侧：环境切换/管理 + 均分布局 + 设置 + 明暗切换 + GitHub 仓库 */}
+      <div className="flex items-center gap-1.5">
         {/* 环境组：切换下拉 + 全量浏览/管理入口连成一个按钮组（中缝共享边线，圆角只在两端） */}
         <div className="flex items-center">
         {/* 全局环境切换：一处切换影响项目内全部 Server 的 {{}} 引用解析（Apifox 式） */}
@@ -338,10 +341,7 @@ export function TopBar() {
           </button>
         </Tooltip>
         </div>
-      </div>
 
-      {/* 右侧：均分布局 + 设置 + 主题色 + 明暗切换 + GitHub 仓库 */}
-      <div className="flex items-center gap-1.5">
         <Tooltip content="四栏均分宽度（有折叠栏时先全部展开）">
           <button
             className="btn-ghost h-8 !px-2"
