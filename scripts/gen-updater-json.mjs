@@ -12,7 +12,7 @@
  *
  * 用法：
  *   node scripts/gen-updater-json.mjs --tag v0.1.4 --sig-dir ./sigs \
- *     [--repo diduweiwu/mcp-polit] [-o latest.json]
+ *     [--repo diduweiwu/mcp-pilot] [-o latest.json]
  *
  *   --tag      必填，Release 标签（如 v0.1.4），version 取去掉 v 的部分
  *   --sig-dir  必填，存放 *.sig 签名文件的目录（CI 用 gh release download，

@@ -13,7 +13,7 @@
  *   --tag     必填，Release 标签（如 v0.2.13），version 取去掉 v 的部分
  *   --dmg     与 --sha256 二选一，指向已构建的 universal dmg 文件路径，脚本实时计算 SHA256
  *   --sha256  与 --dmg 二选一，直接传入 64 位小写十六进制 SHA256 摘要
- *   --repo    owner/repo；缺省读环境变量 GITHUB_REPOSITORY，再缺省为 diduweiwu/mcp-polit
+ *   --repo    owner/repo；缺省读环境变量 GITHUB_REPOSITORY，再缺省为 diduweiwu/mcp-pilot
  *   -o        输出路径；缺省输出到 stdout
  */
 import { createHash } from "node:crypto";
@@ -22,7 +22,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** 默认 GitHub 仓库标识 */
-const DEFAULT_REPO = "diduweiwu/mcp-polit";
+const DEFAULT_REPO = "diduweiwu/mcp-pilot";
 
 /**
  * 解析并校验命令行参数。
@@ -100,7 +100,7 @@ export async function computeFileSha256(filePath) {
  * @throws {Error} sha256 格式不是 64 位十六进制时抛出错误
  *
  * @example
- * const rb = renderCask({ version: "0.2.13", sha256: "3d6d...", repo: "diduweiwu/mcp-polit" });
+ * const rb = renderCask({ version: "0.2.13", sha256: "3d6d...", repo: "diduweiwu/mcp-pilot" });
  */
 export function renderCask({ version, sha256, repo }) {
   const normalizedSha = sha256.trim().toLowerCase();

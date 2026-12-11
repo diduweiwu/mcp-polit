@@ -35,7 +35,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM0OUZFNTUwOUVBMkQ1MzQKUldRMDFhS2VVT1dmeEhZNnhTYXRtc0I0V1g0MkZNR3BXMzh1VVExOGduMEJOdXRKbkpKMEUxc2cK",
       "endpoints": [
-        "https://github.com/diduweiwu/mcp-polit/releases/latest/download/latest.json"
+        "https://github.com/diduweiwu/mcp-pilot/releases/latest/download/latest.json"
       ]
     }
   }

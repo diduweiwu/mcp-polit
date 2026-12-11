@@ -21,7 +21,7 @@ import type {
 } from "./types";
 
 /** 项目 GitHub 仓库主页（顶栏与关于页的仓库入口共用） */
-export const REPO_URL = "https://github.com/diduweiwu/mcp-polit";
+export const REPO_URL = "https://github.com/diduweiwu/mcp-pilot";
 
 /* ---------- 项目 ---------- */
 
