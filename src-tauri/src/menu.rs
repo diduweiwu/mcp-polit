@@ -16,6 +16,13 @@ use tauri::{
 /// 「检查更新」菜单项 ID（`on_menu_event` 按此匹配）
 pub const MENU_CHECK_UPDATES: &str = "check-updates";
 
+/// 「隐藏窗口」菜单项 ID（⌘W / Ctrl+W 触发，`on_menu_event` 按此匹配）。
+///
+/// 替代系统预定义的「关闭窗口」项：本应用是单窗口应用，关窗即退出并走退出清理
+/// 路径（曾因清理代码取未托管的运行时 state 而 panic 闪退）；隐藏窗口则进程与
+/// MCP 连接全部保留，点 Dock 图标（macOS）即可唤回。
+pub const MENU_HIDE_WINDOW: &str = "hide-window";
+
 /// 构建并挂载应用菜单（setup 阶段调用一次）。
 ///
 /// # 异常
@@ -95,10 +102,13 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         &[&undo, &redo, &sep5, &cut, &copy, &paste, &sep6, &select_all],
     )?;
 
-    /* 窗口菜单：最小化/最大化/关闭（macOS 惯例关闭项与最大化之间有分隔线） */
+    /* 窗口菜单：最小化/最大化/隐藏（macOS 惯例隐藏项与最大化之间有分隔线）。
+       ⌘W / Ctrl+W 不走系统默认的「关闭窗口」，改为自定义「隐藏窗口」：
+       避免关窗触发退出清理路径，同时保留进程与全部 MCP 连接。 */
     let minimize = PredefinedMenuItem::minimize(app, None)?;
     let maximize = PredefinedMenuItem::maximize(app, None)?;
-    let close = PredefinedMenuItem::close_window(app, None)?;
+    let hide_window =
+        MenuItem::with_id(app, MENU_HIDE_WINDOW, "隐藏窗口", true, Some("CmdOrCtrl+W"))?;
     let sep7 = PredefinedMenuItem::separator(app)?;
     let window_menu = Submenu::with_items(
         app,
@@ -109,7 +119,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             &maximize,
             #[cfg(target_os = "macos")]
             &sep7,
-            &close,
+            &hide_window,
         ],
     )?;
 

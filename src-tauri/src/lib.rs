@@ -17,9 +17,13 @@ use tauri::{Emitter, Manager};
 use db::Db;
 
 /// 退出前清理：断开全部 MCP 连接（回收 stdio 子进程）。
+///
+/// 注意：不能写成 `app.state::<tauri::async_runtime::Runtime>()` —— Tauri 从未
+/// 托管该类型，`state()` 会直接 panic（「state() called before manage()」），
+/// 而这里正是窗口销毁事件里执行的退出清理，于是关窗即闪退。改用模块级
+/// [`tauri::async_runtime::block_on`]：内部持有全局 Runtime，无需从 state 取。
 fn on_exit(app: &tauri::AppHandle) {
-    let runtime = app.state::<tauri::async_runtime::Runtime>();
-    runtime.block_on(mcp_manager::McpManager::disconnect_all(app));
+    tauri::async_runtime::block_on(mcp_manager::McpManager::disconnect_all(app));
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -35,6 +39,12 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == menu::MENU_CHECK_UPDATES {
                 let _ = app.emit_to("main", "menu-check-updates", ());
+            } else if event.id() == menu::MENU_HIDE_WINDOW {
+                // ⌘W / Ctrl+W：隐藏窗口而非关闭——保留进程与 MCP 连接，
+                // macOS 点 Dock 图标（RunEvent::Reopen）重新显示
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
             }
         })
         // macOS 红绿灯定位：decorum 插件（社区方案，Hoppscotch 生产同款机制）。
@@ -105,7 +115,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 关窗即退出（单窗口应用），退出前断开全部连接
+            // 真正关窗（红绿灯关闭按钮等）即退出（单窗口应用），退出前断开全部连接。
+            // ⌘W / Ctrl+W 已被菜单改成「隐藏窗口」，不会走到这里。
             if let tauri::WindowEvent::Destroyed = event {
                 on_exit(window.app_handle());
             }
@@ -175,6 +186,19 @@ pub fn run() {
         tauri::RunEvent::Exit => {
             let path = app_handle.state::<diag::DiagLog>().0.clone();
             diag::append_diag(&path, "EXIT", "进程退出");
+        }
+        // macOS：点 Dock 图标时唤回被 ⌘W 隐藏的主窗口（无可见窗口才处理，
+        // 避免窗口正常显示时抢占焦点）
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows, ..
+        } => {
+            if !has_visible_windows {
+                if let Some(win) = app_handle.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+            }
         }
         _ => {}
     });
