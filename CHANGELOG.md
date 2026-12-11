@@ -7,6 +7,11 @@
 - **GitHub Release / 应用内检查更新的更新日志**：CI 打包时自动提取最新段落作为 Release 正文与 latest.json 的 notes（见 `.github/workflows/build.yml` 与 `scripts/gen-updater-json.mjs`）
 - **设置 → 关于 → 「查看本次版本更新日志」**：CHANGELOG.md 随应用打包内置，离线可查
 
+## v0.2.19（2026-12-11）
+
+- 修复：macOS 按 ⌘W 关闭应用时闪退——退出清理代码用 `app.state::<tauri::async_runtime::Runtime>()` 取异步运行时，而 Tauri 从未托管该类型，`state()` 直接 panic（`state() called before manage()`），恰好发生在窗口销毁事件里，于是关窗即崩溃；改用模块级 `tauri::async_runtime::block_on`（内部持有全局运行时），红绿灯关闭、⌘Q 等所有退出路径同步修复
+- 改进：⌘W / Ctrl+W 由「关闭窗口」改为「隐藏窗口」（窗口菜单项同步更名）——单窗口应用关窗即退出，隐藏则保留进程与全部 MCP 连接，macOS 点 Dock 图标即可重新唤回窗口
+
 ## v0.2.18（2026-12-08）
 
 - 改进：资源树栏头精简——去掉「资源树」字样，左侧项目名称改为跟随当前主题强调色的标签样式（明暗模式自适应，窄栏自动省略并悬浮显示全名）；未选择项目时隐藏搜索、排序、打开项目目录与展开/收起全部目录按钮，仅保留面板折叠按钮
